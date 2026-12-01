@@ -53,6 +53,12 @@ jobs:
         go-version: '1.27'
         check-latest: true
 
+    - name: Tools
+      uses: ./.github/actions/tools
+      with:
+        tools: setup-envtest
+        go-version: '1.27'
+
     - name: "run tests"
       run: make build && make test
 
