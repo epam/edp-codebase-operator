@@ -55,12 +55,24 @@ The kind of Git host: `gerrit`, `github`, `gitlab` or `bitbucket`. It selects th
 _Avoid_: VCS type, platform
 
 **GitServer secret**:
-The Secret named by `nameSshKeySecret`. It holds `id_rsa` (SSH key), `token` (API token), `secretString` (webhook secret) and `username`, each where the provider needs it.
-_Avoid_: SSH key secret (it holds more than the key)
+The one Secret a GitServer authenticates with, named by `secretRef`. It holds `token`, `username` (the HTTPS Git user) and `secretString` (webhook secret).
+_Avoid_: SSH key secret, credentials secret
+
+**Legacy GitServer**:
+A GitServer that still names its secret with the deprecated `nameSshKeySecret`. It keeps the old behaviour: SSH when the secret holds `id_rsa`. It goes away when SSH support is removed.
+_Avoid_: SSH GitServer, old GitServer
 
 **Webhook**:
 The per-repository hook the operator registers on the Git host so push and pull request events reach the codebase's EventListener; it is signed with `secretString`.
 _Avoid_: hook (alone), trigger
+
+**GitHub App**:
+A GitHub identity installed on an organization or account that a GitHub GitServer authenticates as, in place of a personal token and SSH key. It acts as `<app>[bot]`. The target auth for GitHub GitServers.
+_Avoid_: bot user, OAuth app, service account
+
+**Installation token**:
+A token one GitHub App installation issues, valid for one hour, scoped to the installation's repositories and permissions. The platform's Git, API and webhook calls on an App GitServer use it.
+_Avoid_: PAT, access token (alone)
 
 ## Images and deploy
 
