@@ -5,6 +5,12 @@ Go module `github.com/epam/edp-codebase-operator/v2`. A kubebuilder operator (co
 CRD group `v2.edp.epam.com/v1`: `Codebase`, `CodebaseBranch`, `GitServer`, `JiraServer`, `JiraIssueMetadata`, `CDStageDeploy`, `CodebaseImageStream`, `QuickLink`.
 There is also an `api/v1alpha1` group for the `Template` type.
 
+## Agent skills
+
+- Before filing, reading or closing an issue, or opening a PR: `docs/agents/issue-tracker.md` (Jira `EPMDEDP`, PRs on GitHub `epam/edp-codebase-operator`). A close always sets a resolution.
+- Before triage or labeling: `docs/agents/triage-labels.md` (default five labels).
+- Before domain work: `GLOSSARY.md` (its terms go into CRD fields, code names, logs and notes), then the ADRs of the area in `docs/adr/` (`docs/agents/domain.md`, single-context).
+
 ## Build & Test
 
 ```bash
