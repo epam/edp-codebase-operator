@@ -18,6 +18,8 @@ func TestAddCodebaseLabel(t *testing.T) {
 	scheme := runtime.NewScheme()
 	require.NoError(t, codebaseApi.AddToScheme(scheme))
 
+	const customLabel = "example.com/custom"
+
 	type args struct {
 		k8sClient      client.Client
 		codebaseBranch *codebaseApi.CodebaseBranch
@@ -58,14 +60,15 @@ func TestAddCodebaseLabel(t *testing.T) {
 			want: func(t *testing.T, k8sClient client.Client) {
 				cb := &codebaseApi.CodebaseBranch{}
 				err := k8sClient.Get(context.Background(), client.ObjectKey{Name: "test-branch", Namespace: "default"}, cb)
-				assert.NoError(t, err)
-				assert.Equal(t, "test-codebase", cb.Labels[LabelCodebaseName])
-				assert.Equal(t, "test-codebase", cb.Labels[codebaseApi.CodebaseLabel])
-				assert.Equal(t, MakeGitBranchHash("main"), cb.Labels[codebaseApi.BranchHashLabel])
+				require.NoError(t, err)
+				assert.Equal(t, map[string]string{
+					codebaseApi.CodebaseLabel:   "test-codebase",
+					codebaseApi.BranchHashLabel: MakeGitBranchHash("main"),
+				}, cb.Labels)
 			},
 		},
 		{
-			name: "some labels already exist",
+			name: "keeps existing labels",
 			args: args{
 				k8sClient: fake.NewClientBuilder().WithObjects(&codebaseApi.CodebaseBranch{
 					ObjectMeta: metav1.ObjectMeta{
@@ -81,7 +84,8 @@ func TestAddCodebaseLabel(t *testing.T) {
 						Name:      "test-branch2",
 						Namespace: "default",
 						Labels: map[string]string{
-							LabelCodebaseName: "test-codebase",
+							codebaseApi.CodebaseLabel: "test-codebase",
+							customLabel:               "value",
 						},
 						ResourceVersion: "999",
 					},
@@ -95,10 +99,12 @@ func TestAddCodebaseLabel(t *testing.T) {
 			want: func(t *testing.T, k8sClient client.Client) {
 				cb := &codebaseApi.CodebaseBranch{}
 				err := k8sClient.Get(context.Background(), client.ObjectKey{Name: "test-branch2", Namespace: "default"}, cb)
-				assert.NoError(t, err)
-				assert.Equal(t, "test-codebase", cb.Labels[LabelCodebaseName])
-				assert.Equal(t, "test-codebase", cb.Labels[codebaseApi.CodebaseLabel])
-				assert.Equal(t, MakeGitBranchHash("main"), cb.Labels[codebaseApi.BranchHashLabel])
+				require.NoError(t, err)
+				assert.Equal(t, map[string]string{
+					codebaseApi.CodebaseLabel:   "test-codebase",
+					codebaseApi.BranchHashLabel: MakeGitBranchHash("main"),
+					customLabel:                 "value",
+				}, cb.Labels)
 			},
 		},
 		{
@@ -109,9 +115,8 @@ func TestAddCodebaseLabel(t *testing.T) {
 						Name:      "test-branch3",
 						Namespace: "default",
 						Labels: map[string]string{
-							"app.edp.epam.com/codebaseName": "test-codebase",
-							"app.edp.epam.com/codebase":     "test-codebase",
-							"app.edp.epam.com/git-branch":   "main",
+							codebaseApi.CodebaseLabel:   "test-codebase",
+							codebaseApi.BranchHashLabel: MakeGitBranchHash("main"),
 						},
 					},
 					Spec: codebaseApi.CodebaseBranchSpec{
@@ -123,9 +128,8 @@ func TestAddCodebaseLabel(t *testing.T) {
 						Name:      "test-branch3",
 						Namespace: "default",
 						Labels: map[string]string{
-							"app.edp.epam.com/codebaseName": "test-codebase",
-							"app.edp.epam.com/codebase":     "test-codebase",
-							"app.edp.epam.com/git-branch":   "main",
+							codebaseApi.CodebaseLabel:   "test-codebase",
+							codebaseApi.BranchHashLabel: MakeGitBranchHash("main"),
 						},
 						ResourceVersion: "999",
 					},
@@ -139,10 +143,12 @@ func TestAddCodebaseLabel(t *testing.T) {
 			want: func(t *testing.T, k8sClient client.Client) {
 				cb := &codebaseApi.CodebaseBranch{}
 				err := k8sClient.Get(context.Background(), client.ObjectKey{Name: "test-branch3", Namespace: "default"}, cb)
-				assert.NoError(t, err)
-				assert.Equal(t, "test-codebase", cb.Labels[LabelCodebaseName])
-				assert.Equal(t, "test-codebase", cb.Labels[codebaseApi.CodebaseLabel])
-				assert.Equal(t, MakeGitBranchHash("main"), cb.Labels[codebaseApi.BranchHashLabel])
+				require.NoError(t, err)
+				assert.Equal(t, "999", cb.ResourceVersion)
+				assert.Equal(t, map[string]string{
+					codebaseApi.CodebaseLabel:   "test-codebase",
+					codebaseApi.BranchHashLabel: MakeGitBranchHash("main"),
+				}, cb.Labels)
 			},
 		},
 		{
