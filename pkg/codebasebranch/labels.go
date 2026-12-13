@@ -10,11 +10,6 @@ import (
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
 )
 
-const (
-	// Deprecated: Use codebaseApi.CodebaseLabel instead.
-	LabelCodebaseName = "app.edp.epam.com/codebaseName"
-)
-
 func AddCodebaseLabel(
 	ctx context.Context,
 	k8sClient client.Client,
@@ -22,8 +17,6 @@ func AddCodebaseLabel(
 	codebaseName string,
 ) error {
 	labelsToSet := map[string]string{
-		// Set it for backward compatibility. TODO: remove and use only codebaseApi.CodebaseLabel.
-		LabelCodebaseName:           codebaseName,
 		codebaseApi.CodebaseLabel:   codebaseName,
 		codebaseApi.BranchHashLabel: MakeGitBranchHash(codebaseBranch.Spec.BranchName),
 	}

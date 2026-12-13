@@ -38,7 +38,7 @@ func benchBranchList(size int) *codebaseApi.CodebaseBranchList {
 				Name:            fmt.Sprintf("app-%d-main", i),
 				Namespace:       "krci",
 				ResourceVersion: "123456",
-				Labels:          map[string]string{"app.edp.epam.com/codebaseName": fmt.Sprintf("app-%d", i)},
+				Labels:          map[string]string{codebaseApi.CodebaseLabel: fmt.Sprintf("app-%d", i)},
 			},
 			Spec: codebaseApi.CodebaseBranchSpec{
 				CodebaseName: fmt.Sprintf("app-%d", i),
