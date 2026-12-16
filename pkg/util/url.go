@@ -64,14 +64,9 @@ func tryGetRepoUrl(spec *codebaseApi.CodebaseSpec) (string, error) {
 func BuildTemplateRepoUrl(spec *codebaseApi.CodebaseSpec) string {
 	log.Info("Start building repo url", "base url", GithubDomain, "spec", spec)
 
-	return strings.ToLower(
-		fmt.Sprintf(
-			"%v/%v-%v-%v.git",
-			GithubDomain,
-			spec.Lang, spec.BuildTool,
-			spec.Framework,
-		),
-	)
+	repo := strings.ToLower(fmt.Sprintf("tmpl-%v-%v-%v", spec.Lang, spec.BuildTool, spec.Framework))
+
+	return fmt.Sprintf("%v/%v.git", GithubDomain, repo)
 }
 
 // GetHostWithProtocol adds protocol to host if it is not presented.

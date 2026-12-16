@@ -26,14 +26,54 @@ func TestBuildRepoUrl(t *testing.T) {
 		want   string
 	}{
 		{
-			name: "should complete without a database",
+			name: "should build the maven java17 template url",
 			fields: fields{
 				lang:      "Java",
 				buildTool: "Maven",
 				specType:  "application",
-				framework: "java11",
+				framework: "java17",
 			},
-			want: "https://github.com/epmd-edp/java-maven-java11.git",
+			want: "https://github.com/KubeRocketCI/tmpl-java-maven-java17.git",
+		},
+		{
+			name: "should build the gin template url",
+			fields: fields{
+				lang:      "Go",
+				buildTool: "Go",
+				specType:  "application",
+				framework: "Gin",
+			},
+			want: "https://github.com/KubeRocketCI/tmpl-go-go-gin.git",
+		},
+		{
+			name: "should build the doubled name template url",
+			fields: fields{
+				lang:      "Python",
+				buildTool: "Python",
+				specType:  "application",
+				framework: "FastAPI",
+			},
+			want: "https://github.com/KubeRocketCI/tmpl-python-python-fastapi.git",
+		},
+		{
+			name: "should build the dotnet 10 template url",
+			fields: fields{
+				lang:      "CSharp",
+				buildTool: "DotNet",
+				specType:  "application",
+				framework: "dotnet-10.0",
+			},
+			want: "https://github.com/KubeRocketCI/tmpl-csharp-dotnet-dotnet-10.0.git",
+		},
+		{
+			name: "should build the terraform template url",
+			fields: fields{
+				lang:      "HCL",
+				buildTool: "Terraform",
+				specType:  "application",
+				framework: "AWS",
+			},
+			want: "https://github.com/KubeRocketCI/tmpl-hcl-terraform-aws.git",
 		},
 	}
 
@@ -123,12 +163,12 @@ func TestGetRepoUrl(t *testing.T) {
 			name: "should create",
 			fields: fields{
 				strategy:   codebaseApi.Create,
-				lang:       "java11",
+				lang:       "java",
 				buildTool:  "maven",
-				framework:  "java11",
+				framework:  "java17",
 				repository: nil,
 			},
-			want:    "https://github.com/epmd-edp/java11-maven-java11.git",
+			want:    "https://github.com/KubeRocketCI/tmpl-java-maven-java17.git",
 			wantErr: require.NoError,
 		},
 		{
