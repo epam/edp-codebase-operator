@@ -31,9 +31,9 @@ func TestPutTagValue_ServeRequest(t *testing.T) {
 			metadata: &codebaseApi.JiraIssueMetadata{
 				Spec: codebaseApi.JiraIssueMetadataSpec{
 					Tickets: []string{"TEST-1"},
-					Payload: "{\"components\":\"java11-mvn-create\"," +
-						"\"fixVersions\":\"0.0.1-snapshot-java11\"," +
-						"\"labels\":\"java11\"," +
+					Payload: "{\"components\":\"java17-mvn-create\"," +
+						"\"fixVersions\":\"0.0.1-snapshot-java17\"," +
+						"\"labels\":\"java17\"," +
 						"\"issuesLinks\":[{\"ticket\":\"EPMDEDPSUP-5510\"," +
 						"\"title\":\"[EPMDEDPSUP-5510]: test\"," +
 						"\"url\": \"https://test.com\"}]}",
@@ -59,19 +59,19 @@ func TestPutTagValue_ServeRequest(t *testing.T) {
 						"fixVersions": {
 							FieldID: "fixVersions",
 							AllowedValues: []jira.IssueTypeMetaAllowedValue{{
-								Name: "0.0.2-snapshot-java11",
+								Name: "0.0.2-snapshot-java17",
 							}},
 						},
 						"components": {
 							FieldID: "components",
 							AllowedValues: []jira.IssueTypeMetaAllowedValue{{
-								Name: "java11",
+								Name: "java17",
 							}},
 						},
 					}, nil)
-				m.On("CreateFixVersionValue", testify.Anything, 1, "0.0.1-snapshot-java11").
+				m.On("CreateFixVersionValue", testify.Anything, 1, "0.0.1-snapshot-java17").
 					Return(nil)
-				m.On("CreateComponentValue", testify.Anything, 1, "java11-mvn-create").
+				m.On("CreateComponentValue", testify.Anything, 1, "java17-mvn-create").
 					Return(nil)
 
 				return m
@@ -83,9 +83,9 @@ func TestPutTagValue_ServeRequest(t *testing.T) {
 			metadata: &codebaseApi.JiraIssueMetadata{
 				Spec: codebaseApi.JiraIssueMetadataSpec{
 					Tickets: []string{"TEST-1"},
-					Payload: "{\"components\":\"java11-mvn-create\"," +
-						"\"fixVersions\":\"0.0.1-snapshot-java11\"," +
-						"\"labels\":\"java11\"," +
+					Payload: "{\"components\":\"java17-mvn-create\"," +
+						"\"fixVersions\":\"0.0.1-snapshot-java17\"," +
+						"\"labels\":\"java17\"," +
 						"\"issuesLinks\":[{\"ticket\":\"EPMDEDPSUP-5510\"," +
 						"\"title\":\"[EPMDEDPSUP-5510]: test\"," +
 						"\"url\": \"https://test.com\"}]}",
@@ -111,13 +111,13 @@ func TestPutTagValue_ServeRequest(t *testing.T) {
 						"fixVersions": {
 							FieldID: "fixVersions",
 							AllowedValues: []jira.IssueTypeMetaAllowedValue{{
-								Name: "0.0.1-snapshot-java11",
+								Name: "0.0.1-snapshot-java17",
 							}},
 						},
 						"components": {
 							FieldID: "components",
 							AllowedValues: []jira.IssueTypeMetaAllowedValue{{
-								Name: "java11-mvn-create",
+								Name: "java17-mvn-create",
 							}},
 						},
 					}, nil)
@@ -131,9 +131,9 @@ func TestPutTagValue_ServeRequest(t *testing.T) {
 			metadata: &codebaseApi.JiraIssueMetadata{
 				Spec: codebaseApi.JiraIssueMetadataSpec{
 					Tickets: []string{"TEST-1"},
-					Payload: "{\"components\":\"java11-mvn-create\"," +
-						"\"fixVersions\":\"0.0.1-snapshot-java11\"," +
-						"\"labels\":\"java11\"," +
+					Payload: "{\"components\":\"java17-mvn-create\"," +
+						"\"fixVersions\":\"0.0.1-snapshot-java17\"," +
+						"\"labels\":\"java17\"," +
 						"\"issuesLinks\":[{\"ticket\":\"EPMDEDPSUP-5510\"," +
 						"\"title\":\"[EPMDEDPSUP-5510]: test\"," +
 						"\"url\": \"https://test.com\"}]}",
@@ -159,11 +159,11 @@ func TestPutTagValue_ServeRequest(t *testing.T) {
 						"components": {
 							FieldID: "components",
 							AllowedValues: []jira.IssueTypeMetaAllowedValue{{
-								Name: "java11",
+								Name: "java17",
 							}},
 						},
 					}, nil)
-				m.On("CreateComponentValue", testify.Anything, 1, "java11-mvn-create").
+				m.On("CreateComponentValue", testify.Anything, 1, "java17-mvn-create").
 					Return(nil)
 
 				return m
@@ -175,9 +175,9 @@ func TestPutTagValue_ServeRequest(t *testing.T) {
 			metadata: &codebaseApi.JiraIssueMetadata{
 				Spec: codebaseApi.JiraIssueMetadataSpec{
 					Tickets: []string{"TEST-1"},
-					Payload: "{\"components\":\"java11-mvn-create\"," +
-						"\"fixVersions\":\"0.0.1-snapshot-java11\"," +
-						"\"labels\":\"java11\"," +
+					Payload: "{\"components\":\"java17-mvn-create\"," +
+						"\"fixVersions\":\"0.0.1-snapshot-java17\"," +
+						"\"labels\":\"java17\"," +
 						"\"issuesLinks\":[{\"ticket\":\"EPMDEDPSUP-5510\"," +
 						"\"title\":\"[EPMDEDPSUP-5510]: test\"," +
 						"\"url\": \"https://test.com\"}]}",
@@ -203,19 +203,19 @@ func TestPutTagValue_ServeRequest(t *testing.T) {
 						"fixVersions": {
 							FieldID: "fixVersions",
 							AllowedValues: []jira.IssueTypeMetaAllowedValue{{
-								Name: "0.0.2-snapshot-java11",
+								Name: "0.0.2-snapshot-java17",
 							}},
 						},
 						"components": {
 							FieldID: "components",
 							AllowedValues: []jira.IssueTypeMetaAllowedValue{{
-								Name: "java11",
+								Name: "java17",
 							}},
 						},
 					}, nil)
-				m.On("CreateFixVersionValue", testify.Anything, 1, "0.0.1-snapshot-java11").
+				m.On("CreateFixVersionValue", testify.Anything, 1, "0.0.1-snapshot-java17").
 					Return(errors.New("failed"))
-				m.On("CreateComponentValue", testify.Anything, 1, "java11-mvn-create").Maybe().
+				m.On("CreateComponentValue", testify.Anything, 1, "java17-mvn-create").Maybe().
 					Return(nil)
 
 				return m
@@ -230,9 +230,9 @@ func TestPutTagValue_ServeRequest(t *testing.T) {
 			metadata: &codebaseApi.JiraIssueMetadata{
 				Spec: codebaseApi.JiraIssueMetadataSpec{
 					Tickets: []string{"TEST-1"},
-					Payload: "{\"components\":\"java11-mvn-create\"," +
-						"\"fixVersions\":\"0.0.1-snapshot-java11\"," +
-						"\"labels\":\"java11\"," +
+					Payload: "{\"components\":\"java17-mvn-create\"," +
+						"\"fixVersions\":\"0.0.1-snapshot-java17\"," +
+						"\"labels\":\"java17\"," +
 						"\"issuesLinks\":[{\"ticket\":\"EPMDEDPSUP-5510\"," +
 						"\"title\":\"[EPMDEDPSUP-5510]: test\"," +
 						"\"url\": \"https://test.com\"}]}",
@@ -258,13 +258,13 @@ func TestPutTagValue_ServeRequest(t *testing.T) {
 						"fixVersions": {
 							FieldID: "fixVersions",
 							AllowedValues: []jira.IssueTypeMetaAllowedValue{{
-								Name: "0.0.2-snapshot-java11",
+								Name: "0.0.2-snapshot-java17",
 							}},
 						},
 						"components": {
 							FieldID: "components",
 							AllowedValues: []jira.IssueTypeMetaAllowedValue{{
-								Name: "java11",
+								Name: "java17",
 							}},
 						},
 					}, nil)
@@ -281,9 +281,9 @@ func TestPutTagValue_ServeRequest(t *testing.T) {
 			metadata: &codebaseApi.JiraIssueMetadata{
 				Spec: codebaseApi.JiraIssueMetadataSpec{
 					Tickets: []string{"TEST-1"},
-					Payload: "{\"components\":\"java11-mvn-create\"," +
-						"\"fixVersions\":{\"data\":\"0.0.1-snapshot-java11\"}," +
-						"\"labels\":\"java11\"," +
+					Payload: "{\"components\":\"java17-mvn-create\"," +
+						"\"fixVersions\":{\"data\":\"0.0.1-snapshot-java17\"}," +
+						"\"labels\":\"java17\"," +
 						"\"issuesLinks\":[{\"ticket\":\"EPMDEDPSUP-5510\"," +
 						"\"title\":\"[EPMDEDPSUP-5510]: test\"," +
 						"\"url\": \"https://test.com\"}]}",
@@ -309,17 +309,17 @@ func TestPutTagValue_ServeRequest(t *testing.T) {
 						"fixVersions": {
 							FieldID: "fixVersions",
 							AllowedValues: []jira.IssueTypeMetaAllowedValue{{
-								Name: "0.0.2-snapshot-java11",
+								Name: "0.0.2-snapshot-java17",
 							}},
 						},
 						"components": {
 							FieldID: "components",
 							AllowedValues: []jira.IssueTypeMetaAllowedValue{{
-								Name: "java11",
+								Name: "java17",
 							}},
 						},
 					}, nil)
-				m.On("CreateComponentValue", testify.Anything, 1, "java11-mvn-create").
+				m.On("CreateComponentValue", testify.Anything, 1, "java17-mvn-create").
 					Return(nil).
 					Maybe()
 
@@ -335,9 +335,9 @@ func TestPutTagValue_ServeRequest(t *testing.T) {
 			metadata: &codebaseApi.JiraIssueMetadata{
 				Spec: codebaseApi.JiraIssueMetadataSpec{
 					Tickets: []string{"TEST-1"},
-					Payload: "{\"components\":\"java11-mvn-create\"," +
-						"\"fixVersions\":\"0.0.1-snapshot-java11\"," +
-						"\"labels\":\"java11\"," +
+					Payload: "{\"components\":\"java17-mvn-create\"," +
+						"\"fixVersions\":\"0.0.1-snapshot-java17\"," +
+						"\"labels\":\"java17\"," +
 						"\"issuesLinks\":[{\"ticket\":\"EPMDEDPSUP-5510\"," +
 						"\"title\":\"[EPMDEDPSUP-5510]: test\"," +
 						"\"url\": \"https://test.com\"}]}",
@@ -373,9 +373,9 @@ func TestPutTagValue_ServeRequest(t *testing.T) {
 			metadata: &codebaseApi.JiraIssueMetadata{
 				Spec: codebaseApi.JiraIssueMetadataSpec{
 					Tickets: []string{"TEST-1"},
-					Payload: "{\"components\":\"java11-mvn-create\"," +
-						"\"fixVersions\":\"0.0.1-snapshot-java11\"," +
-						"\"labels\":\"java11\"," +
+					Payload: "{\"components\":\"java17-mvn-create\"," +
+						"\"fixVersions\":\"0.0.1-snapshot-java17\"," +
+						"\"labels\":\"java17\"," +
 						"\"issuesLinks\":[{\"ticket\":\"EPMDEDPSUP-5510\"," +
 						"\"title\":\"[EPMDEDPSUP-5510]: test\"," +
 						"\"url\": \"https://test.com\"}]}",
@@ -402,9 +402,9 @@ func TestPutTagValue_ServeRequest(t *testing.T) {
 			metadata: &codebaseApi.JiraIssueMetadata{
 				Spec: codebaseApi.JiraIssueMetadataSpec{
 					Tickets: []string{"TEST-1"},
-					Payload: "{\"components\":\"java11-mvn-create\"," +
-						"\"fixVersions\":\"0.0.1-snapshot-java11\"," +
-						"\"labels\":\"java11\"," +
+					Payload: "{\"components\":\"java17-mvn-create\"," +
+						"\"fixVersions\":\"0.0.1-snapshot-java17\"," +
+						"\"labels\":\"java17\"," +
 						"\"issuesLinks\":[{\"ticket\":\"EPMDEDPSUP-5510\"," +
 						"\"title\":\"[EPMDEDPSUP-5510]: test\"," +
 						"\"url\": \"https://test.com\"}]}",
@@ -427,9 +427,9 @@ func TestPutTagValue_ServeRequest(t *testing.T) {
 			metadata: &codebaseApi.JiraIssueMetadata{
 				Spec: codebaseApi.JiraIssueMetadataSpec{
 					Tickets: []string{"TEST-1"},
-					Payload: "{\"components\":\"java11-mvn-create\"," +
-						"\"fixVersions\":\"0.0.1-snapshot-java11\"," +
-						"\"labels\":\"java11\"," +
+					Payload: "{\"components\":\"java17-mvn-create\"," +
+						"\"fixVersions\":\"0.0.1-snapshot-java17\"," +
+						"\"labels\":\"java17\"," +
 						"\"issuesLinks\":[{\"ticket\":\"EPMDEDPSUP-5510\"," +
 						"\"title\":\"[EPMDEDPSUP-5510]: test\"," +
 						"\"url\": \"https://test.com\"}]}",
@@ -468,9 +468,9 @@ func TestPutTagValue_ServeRequest(t *testing.T) {
 			metadata: &codebaseApi.JiraIssueMetadata{
 				Spec: codebaseApi.JiraIssueMetadataSpec{
 					Tickets: []string{},
-					Payload: "{\"components\":\"java11-mvn-create\"," +
-						"\"fixVersions\":\"0.0.1-snapshot-java11\"," +
-						"\"labels\":\"java11\"," +
+					Payload: "{\"components\":\"java17-mvn-create\"," +
+						"\"fixVersions\":\"0.0.1-snapshot-java17\"," +
+						"\"labels\":\"java17\"," +
 						"\"issuesLinks\":[{\"ticket\":\"EPMDEDPSUP-5510\"," +
 						"\"title\":\"[EPMDEDPSUP-5510]: test\"," +
 						"\"url\": \"https://test.com\"}]}",
