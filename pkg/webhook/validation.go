@@ -20,7 +20,6 @@ var allowedCodebaseSettings = map[string][]string{
 		"csharp",
 		"dotnet",
 		"go",
-		"groovy-pipeline",
 		"hcl",
 		"helm",
 		"java",

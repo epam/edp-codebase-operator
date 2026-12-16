@@ -9,7 +9,6 @@ ignore:
   - "**/factory.go"
   - "**/mock_*.go"
   - "**/*_mock.go"
-  - "**/*.groovy"
   - "**/.github/**"
   - "**/api/**"
   - "**/tests/**"
