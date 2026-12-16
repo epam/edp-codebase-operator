@@ -318,7 +318,7 @@ func TestPutProject_ServeRequest(t *testing.T) {
 					EmptyProject:  false,
 					Lang:          "go",
 					BuildTool:     "go",
-					Framework:     "beego",
+					Framework:     "gin",
 				},
 			},
 			objects: []client.Object{
@@ -346,7 +346,7 @@ func TestPutProject_ServeRequest(t *testing.T) {
 			},
 			gitProviderFactory: func(t *testing.T) gitproviderv2.GitProviderFactory {
 				mock := gitmocks.NewMockGit(t)
-				mock.EXPECT().Clone(testify.Anything, "https://github.com/epmd-edp/go-go-beego.git", testify.Anything).Return(nil)
+				mock.EXPECT().Clone(testify.Anything, "https://github.com/KubeRocketCI/tmpl-go-go-gin.git", testify.Anything).Return(nil)
 				mock.EXPECT().Init(testify.Anything, testify.Anything).Return(nil)
 				mock.EXPECT().Commit(testify.Anything, testify.Anything, "Initial commit", testify.Anything).Return(nil)
 				mock.EXPECT().GetCurrentBranchName(testify.Anything, testify.Anything).Return("main", nil)
@@ -753,7 +753,7 @@ func TestPutProject_ServeRequest(t *testing.T) {
 					EmptyProject:  false,
 					Lang:          "go",
 					BuildTool:     "go",
-					Framework:     "beego",
+					Framework:     "gin",
 				},
 			},
 			objects: []client.Object{
@@ -781,7 +781,7 @@ func TestPutProject_ServeRequest(t *testing.T) {
 			},
 			gitProviderFactory: func(t *testing.T) gitproviderv2.GitProviderFactory {
 				mock := gitmocks.NewMockGit(t)
-				mock.EXPECT().Clone(testify.Anything, "https://github.com/epmd-edp/go-go-beego.git", testify.Anything).
+				mock.EXPECT().Clone(testify.Anything, "https://github.com/KubeRocketCI/tmpl-go-go-gin.git", testify.Anything).
 					Return(errors.New("repository not found"))
 
 				return func(config gitproviderv2.Config) gitproviderv2.Git {
@@ -1421,13 +1421,13 @@ func TestPutProject_ServeRequest_Gerrit(t *testing.T) {
 					EmptyProject:  false,
 					Lang:          "go",
 					BuildTool:     "go",
-					Framework:     "beego",
+					Framework:     "gin",
 				},
 			},
 			objects: []client.Object{gerritGitServer, gerritGitServerSecret},
 			gitProviderFactory: func(t *testing.T) gitproviderv2.GitProviderFactory {
 				mock := gitmocks.NewMockGit(t)
-				mock.EXPECT().Clone(testify.Anything, "https://github.com/epmd-edp/go-go-beego.git", testify.Anything).Return(nil)
+				mock.EXPECT().Clone(testify.Anything, "https://github.com/KubeRocketCI/tmpl-go-go-gin.git", testify.Anything).Return(nil)
 				mock.EXPECT().Init(testify.Anything, testify.Anything).Return(nil)
 				mock.EXPECT().Commit(testify.Anything, testify.Anything, "Initial commit", testify.Anything).Return(nil)
 				mock.EXPECT().GetCurrentBranchName(testify.Anything, testify.Anything).Return("main", nil)
@@ -1653,13 +1653,13 @@ func TestPutProject_ServeRequest_Gerrit(t *testing.T) {
 					EmptyProject:  false,
 					Lang:          "go",
 					BuildTool:     "go",
-					Framework:     "beego",
+					Framework:     "gin",
 				},
 			},
 			objects: []client.Object{gerritGitServer, gerritGitServerSecret},
 			gitProviderFactory: func(t *testing.T) gitproviderv2.GitProviderFactory {
 				mock := gitmocks.NewMockGit(t)
-				mock.EXPECT().Clone(testify.Anything, "https://github.com/epmd-edp/go-go-beego.git", testify.Anything).
+				mock.EXPECT().Clone(testify.Anything, "https://github.com/KubeRocketCI/tmpl-go-go-gin.git", testify.Anything).
 					Return(errors.New("repository not found"))
 
 				return func(config gitproviderv2.Config) gitproviderv2.Git {

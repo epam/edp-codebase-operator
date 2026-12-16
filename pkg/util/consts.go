@@ -48,7 +48,7 @@ const (
 	// would silently replace the remote branch.
 	ProjectPushInProgressStatus = "push_in_progress"
 
-	GithubDomain = "https://github.com/epmd-edp"
+	GithubDomain = "https://github.com/KubeRocketCI"
 
 	BitbucketCloudHost    = "bitbucket.org"
 	BitbucketCloudSSHHost = "ssh.bitbucket.org"
