@@ -6,6 +6,38 @@
 - Update current development version
 
 
+<a name="v2.38.0"></a>
+## [v2.38.0] - 2026-12-17
+### Features
+
+- Build the template URL for the KubeRocketCI organization
+
+### Bug Fixes
+
+- Retry signature and Rekor lookups in the release workflow
+- Build the image on Alpine 3.24
+- Bump golang.org/x/net to v0.62.0
+
+### Code Refactoring
+
+- Drop the codebaseName label of CodebaseBranch
+
+### Testing
+
+- Use Java 17 in the Jira issue metadata tests
+
+### Routine
+
+- Reject the removed groovy-pipeline language
+- Cache CI tools by version
+- Update current development version
+
+### Documentation
+
+- Record GitServer HTTPS-only decision and GitHub App terms
+- Add agent skills setup and drop KubeRocketAI files
+
+
 <a name="v2.37.0"></a>
 ## [v2.37.0] - 2026-11-07
 ### Features
@@ -741,7 +773,8 @@ removed required fields from the GitServer status. CRD should be updated.
 - [EPMDEDP-868] Add functionality generates correct ssh URL for replication config for Gerrit
 
 
-[Unreleased]: https://github.com/epam/edp-codebase-operator/compare/v2.37.0...HEAD
+[Unreleased]: https://github.com/epam/edp-codebase-operator/compare/v2.38.0...HEAD
+[v2.38.0]: https://github.com/epam/edp-codebase-operator/compare/v2.37.0...v2.38.0
 [v2.37.0]: https://github.com/epam/edp-codebase-operator/compare/v2.36.0...v2.37.0
 [v2.36.0]: https://github.com/epam/edp-codebase-operator/compare/v2.35.0...v2.36.0
 [v2.35.0]: https://github.com/epam/edp-codebase-operator/compare/v2.34.0...v2.35.0
