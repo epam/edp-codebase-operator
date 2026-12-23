@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/go-resty/resty/v2"
 )
@@ -15,10 +14,6 @@ type gitHubWebHook struct {
 	Config struct {
 		URL string `json:"url"`
 	} `json:"config"`
-}
-
-type gitHubOrganization struct {
-	Login string `json:"login"`
 }
 
 type GitHubClient struct {
@@ -248,7 +243,7 @@ func (c *GitHubClient) DeleteWebHook(
 	return nil
 }
 
-// CreateProject creates a new project.
+// The owner of projectID must be an organization the GitHub App can use.
 func (c *GitHubClient) CreateProject(
 	ctx context.Context,
 	githubURL,
@@ -256,38 +251,39 @@ func (c *GitHubClient) CreateProject(
 	projectID string,
 	settings RepositorySettings,
 ) error {
-	c.restyClient.HostURL = githubURL
-	path := "user/repos"
-
 	owner, repo, err := parseProjectID(projectID)
 	if err != nil {
 		return err
 	}
 
-	isOrg, err := c.isOwnerOrg(ctx, githubURL, token, owner)
-	if err != nil {
-		return err
-	}
-
-	if isOrg {
-		path = fmt.Sprintf("orgs/%v/repos", owner)
-	}
+	c.restyClient.HostURL = githubURL
 
 	resp, err := c.restyClient.
 		R().
 		SetContext(ctx).
 		SetAuthToken(token).
+		SetPathParams(map[string]string{
+			ownerPathParam: owner,
+		}).
 		SetBody(map[string]interface{}{
 			"name":    repo,
 			"private": settings.IsPrivate,
 		}).
-		Post(path)
+		Post("/orgs/{owner}/repos")
 	if err != nil {
-		return fmt.Errorf("failed to create GitHub repository: %w", err)
+		return fmt.Errorf("failed to create GitHub repository %s: %w", projectID, err)
+	}
+
+	if resp.StatusCode() == http.StatusNotFound {
+		return fmt.Errorf(
+			"failed to create GitHub repository %s: the owner is not an organization the App can use; "+
+				"create the repository first or use the import strategy",
+			projectID,
+		)
 	}
 
 	if resp.IsError() {
-		return fmt.Errorf("failed to create GitHub repository: %s", resp.String())
+		return fmt.Errorf("failed to create GitHub repository %s: %s", projectID, resp.String())
 	}
 
 	return nil
@@ -366,41 +362,6 @@ func (c *GitHubClient) SetDefaultBranch(
 	}
 
 	return nil
-}
-
-// isOwnerOrg checks if the given owner is an organization.
-func (c *GitHubClient) isOwnerOrg(
-	ctx context.Context,
-	githubURL,
-	token string,
-	owner string,
-) (bool, error) {
-	c.restyClient.HostURL = githubURL
-
-	orgs := make([]gitHubOrganization, 0)
-
-	resp, err := c.restyClient.
-		R().
-		SetContext(ctx).
-		SetAuthToken(token).
-		SetQueryParam("per_page", "1000").
-		SetResult(&orgs).
-		Get("/user/orgs")
-	if err != nil {
-		return false, fmt.Errorf("failed to get GitHub organizations: %w", err)
-	}
-
-	if resp.IsError() {
-		return false, fmt.Errorf("failed to get GitHub organizations: %s", resp.String())
-	}
-
-	for _, org := range orgs {
-		if strings.EqualFold(org.Login, owner) {
-			return true, nil
-		}
-	}
-
-	return false, nil
 }
 
 func convertWebhook(githubHook *gitHubWebHook) *WebHook {

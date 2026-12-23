@@ -3,6 +3,7 @@ package gitprovider
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"regexp"
 	"testing"
@@ -436,92 +437,82 @@ func TestGitHubClient_CreateWebHookIfNotExists(t *testing.T) {
 }
 
 func TestGitHubClient_CreateProject(t *testing.T) {
-	fakeUrlRegexp := regexp.MustCompile(`.*`)
-	restyClient := resty.New()
-	httpmock.ActivateNonDefault(restyClient.GetClient())
-
-	defer httpmock.DeactivateAndReset()
+	const createURL = "https://api.github.com/orgs/owner/repos"
 
 	tests := []struct {
-		name             string
-		projectID        string
-		POSTRespStatus   int
-		POSTResBody      interface{}
-		GetOrgRespStatus int
-		GetOrgResBody    interface{}
-		wantErr          require.ErrorAssertionFunc
+		name      string
+		projectID string
+		status    int
+		wantCalls int
+		wantErr   string
 	}{
 		{
-			name:             "success",
-			projectID:        "owner/repo",
-			POSTRespStatus:   http.StatusCreated,
-			POSTResBody:      map[string]interface{}{"id": 1},
-			GetOrgRespStatus: http.StatusOK,
-			GetOrgResBody:    []map[string]interface{}{},
-			wantErr:          require.NoError,
+			name:      "create in the organization",
+			projectID: "owner/repo",
+			status:    http.StatusCreated,
+			wantCalls: 1,
 		},
 		{
-			name:             "success with organization as owner",
-			projectID:        "owner/repo",
-			POSTRespStatus:   http.StatusCreated,
-			POSTResBody:      map[string]interface{}{"id": 1},
-			GetOrgRespStatus: http.StatusOK,
-			GetOrgResBody:    []map[string]interface{}{{"login": "owner"}},
-			wantErr:          require.NoError,
+			name:      "owner is not an organization the App can use",
+			projectID: "owner/repo",
+			status:    http.StatusNotFound,
+			wantCalls: 1 + retryCount,
+			wantErr: "failed to create GitHub repository owner/repo: the owner is not an organization the App can use; " +
+				"create the repository first or use the import strategy",
 		},
 		{
-			name:             "success with organization not found",
-			projectID:        "owner/repo",
-			POSTRespStatus:   http.StatusCreated,
-			POSTResBody:      map[string]interface{}{"id": 1},
-			GetOrgRespStatus: http.StatusOK,
-			GetOrgResBody:    []map[string]interface{}{{"login": "owner2"}},
-			wantErr:          require.NoError,
+			name:      "response failure",
+			projectID: "owner/repo",
+			status:    http.StatusUnprocessableEntity,
+			wantCalls: 1 + retryCount,
+			wantErr:   "failed to create GitHub repository owner/repo",
 		},
 		{
-			name:             "failed to get organizations",
-			projectID:        "owner/repo",
-			POSTRespStatus:   http.StatusCreated,
-			POSTResBody:      map[string]interface{}{"id": 1},
-			GetOrgRespStatus: http.StatusBadRequest,
-			GetOrgResBody:    []map[string]interface{}{},
-			wantErr:          require.Error,
-		},
-		{
-			name:             "response failure",
-			projectID:        "owner/repo",
-			POSTRespStatus:   http.StatusBadRequest,
-			POSTResBody:      map[string]interface{}{"message": "bad request"},
-			GetOrgRespStatus: http.StatusOK,
-			GetOrgResBody:    []map[string]interface{}{},
-			wantErr:          require.Error,
-		},
-		{
-			name:             "invalid projectID",
-			projectID:        "owner-repo",
-			POSTRespStatus:   http.StatusCreated,
-			POSTResBody:      map[string]interface{}{"id": 1},
-			GetOrgRespStatus: http.StatusOK,
-			GetOrgResBody:    []map[string]interface{}{},
-			wantErr:          require.Error,
+			name:      "invalid projectID",
+			projectID: "owner-repo",
+			wantErr:   "invalid project ID",
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			httpmock.Reset()
+			restyClient := resty.New()
+			httpmock.ActivateNonDefault(restyClient.GetClient())
 
-			POSTResponder, err := httpmock.NewJsonResponder(tt.POSTRespStatus, tt.POSTResBody)
+			defer httpmock.DeactivateAndReset()
+
+			var gotAuth, gotBody string
+
+			// Only the organization create call is registered: any other request fails the test.
+			httpmock.RegisterResponder(http.MethodPost, createURL, func(req *http.Request) (*http.Response, error) {
+				body, err := io.ReadAll(req.Body)
+				if err != nil {
+					return nil, err
+				}
+
+				gotAuth, gotBody = req.Header.Get("Authorization"), string(body)
+
+				return httpmock.NewJsonResponse(tt.status, map[string]any{"message": "response"})
+			})
+
+			err := NewGitHubClient(restyClient).CreateProject(
+				context.Background(),
+				"https://api.github.com",
+				"installation-token",
+				tt.projectID,
+				RepositorySettings{IsPrivate: true},
+			)
+
+			assert.Equal(t, tt.wantCalls, httpmock.GetTotalCallCount())
+
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				return
+			}
+
 			require.NoError(t, err)
-			httpmock.RegisterRegexpResponder(http.MethodPost, fakeUrlRegexp, POSTResponder)
-
-			GetOrgResponder, err := httpmock.NewJsonResponder(tt.GetOrgRespStatus, tt.GetOrgResBody)
-			require.NoError(t, err)
-			httpmock.RegisterRegexpResponder(http.MethodGet, fakeUrlRegexp, GetOrgResponder)
-
-			c := NewGitHubClient(restyClient)
-			err = c.CreateProject(context.Background(), "url", "token", tt.projectID, RepositorySettings{})
-			tt.wantErr(t, err)
+			assert.Equal(t, "Bearer installation-token", gotAuth)
+			assert.JSONEq(t, `{"name":"repo","private":true}`, gotBody)
 		})
 	}
 }
