@@ -57,6 +57,31 @@ func (p *GitProvider) ResolveRemoteReference(ctx context.Context, repoURL, ref s
 	return hash, nil
 }
 
+func (p *GitProvider) ListRemoteReferences(ctx context.Context, repoURL string) (map[string]string, error) {
+	ctrl.LoggerFrom(ctx).Info("Listing remote references", "repository", repoURL)
+
+	refs := map[string]string{}
+
+	advRefs, closeSession, err := p.advertisedReferences(ctx, repoURL)
+	if errors.Is(err, ErrReferenceNotFound) {
+		return refs, nil
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	defer closeSession()
+
+	for name, hash := range advRefs.References {
+		if ref := plumbing.ReferenceName(name); ref.IsBranch() || ref.IsTag() {
+			refs[name] = hash.String()
+		}
+	}
+
+	return refs, nil
+}
+
 // CreateRemoteBranchViaRefUpdate creates a branch on the remote repository
 // pointing at fromRef (branch name, tag name, or full commit hash) without
 // cloning: it sends a single create command with an empty packfile, which the

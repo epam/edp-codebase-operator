@@ -34,6 +34,14 @@ type Git interface {
 	// Returns the resolved commit hash or ErrReferenceNotFound.
 	ResolveRemoteReference(ctx context.Context, repoURL, ref string) (string, error)
 
+	// ListRemoteReferences returns the commit or tag object hash of each branch and tag of the remote
+	// repository, by full reference name, without cloning. An empty or missing repository has none.
+	ListRemoteReferences(ctx context.Context, repoURL string) (map[string]string, error)
+
+	// FetchObjects downloads the given full references of origin with their history.
+	// It changes no local branch, tag or remote-tracking reference.
+	FetchObjects(ctx context.Context, directory string, refs ...string) error
+
 	// CreateRemoteBranchViaRefUpdate creates a branch on the remote pointing at fromRef
 	// (branch, tag, or commit hash; must not be empty) without cloning, by sending a
 	// reference update with an empty packfile. Skips creation if the branch already exists.

@@ -2,6 +2,9 @@ package gitaccess_test
 
 import (
 	"context"
+	"fmt"
+	"path/filepath"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -14,6 +17,7 @@ import (
 
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
 	gitproviderv2 "github.com/epam/edp-codebase-operator/v2/pkg/git"
+	"github.com/epam/edp-codebase-operator/v2/pkg/git/gittest"
 	gitmocks "github.com/epam/edp-codebase-operator/v2/pkg/git/mocks"
 	"github.com/epam/edp-codebase-operator/v2/pkg/gitaccess"
 )
@@ -300,4 +304,44 @@ func TestAccess_SecretRef_GitFailsWithoutCredentials(t *testing.T) {
 			assert.Empty(t, factory.configs)
 		})
 	}
+}
+
+func TestAccess_PushRepository_ReadsSecretForEachBatch(t *testing.T) {
+	ctx := context.Background()
+	k8sClient := newClient(t, gitServerSecret(map[string]string{"token": "token-0", "username": "bot"}))
+
+	var pushes atomic.Int32
+
+	token := func() string { return fmt.Sprintf("token-%d", pushes.Load()) }
+
+	srv := gittest.NewServer(t,
+		func(r gittest.Request) bool { return r.User == "bot" && r.Token == token() },
+		func() {
+			pushes.Add(1)
+
+			rotated := gitServerSecret(map[string]string{"token": token(), "username": "bot"})
+			assert.NoError(t, k8sClient.Update(ctx, rotated))
+		},
+	)
+	bare := srv.InitBare(t, "group/app.git", "260000")
+
+	dir := filepath.Join(t.TempDir(), "work")
+	gittest.Run(t, "init", "--quiet", "-b", "main", dir)
+	gittest.Run(t, "-C", dir, "remote", "add", "origin", srv.URL+"/group/app.git")
+
+	for i := range 5 {
+		gittest.CommitBlob(t, dir, fmt.Sprintf("c%d", i), 100_000)
+	}
+
+	gittest.Run(t, "-C", dir, "branch", "release", "main~1")
+	gittest.Run(t, "-C", dir, "tag", "-a", "-m", "v1", "v1")
+
+	access := gitaccess.NewResolver(k8sClient, gitproviderv2.NewGitProviderFactory).
+		Resolve(httpsGitServer(codebaseApi.GitProviderGithub, 443))
+
+	_, err := access.PushRepository(ctx, dir, "main")
+	require.NoError(t, err)
+
+	assert.Greater(t, pushes.Load(), int32(3))
+	assert.Equal(t, gittest.Refs(t, dir), gittest.Refs(t, bare))
 }

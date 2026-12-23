@@ -160,34 +160,55 @@ func (h *PutProject) createProject(
 	// local history. Record intent only when the remote default branch is
 	// absent: on retry, "in progress + branch present" then means this
 	// provisioning pushed it.
-	remoteBranchAbsent, err := h.remoteDefaultBranchAbsent(ctx, codebase, repoContext)
-	if err != nil {
-		return err
+	// A batched push in progress owns the remote default branch: it was absent before the first batch.
+	if codebase.Status.Git != util.ProjectBatchedPushInProgressStatus {
+		remoteBranchAbsent, err := h.remoteDefaultBranchAbsent(ctx, codebase, repoContext)
+		if err != nil {
+			return err
+		}
+
+		if !remoteBranchAbsent {
+			// The remote default branch holds history this provisioning did not push;
+			// the regenerated local history does not contain it. Refuse to push.
+			return fmt.Errorf(
+				"remote repository already contains default branch %s with history not pushed by this provisioning; "+
+					"refusing to overwrite it - remove the remote branch or onboard the repository with the import strategy",
+				codebase.Spec.DefaultBranch,
+			)
+		}
 	}
 
-	if !remoteBranchAbsent {
-		// The remote default branch holds history this provisioning did not push;
-		// the regenerated local history does not contain it. Refuse to push.
-		return fmt.Errorf(
-			"remote repository already contains default branch %s with history not pushed by this provisioning; "+
-				"refusing to overwrite it - remove the remote branch or onboard the repository with the import strategy",
-			codebase.Spec.DefaultBranch,
-		)
+	batched := pushesInBatches(codebase, repoContext)
+	inProgressStatus := util.ProjectPushInProgressStatus
+
+	if batched {
+		inProgressStatus = util.ProjectBatchedPushInProgressStatus
 	}
 
-	if err = updateGitStatusWithPatch(
+	if err := updateGitStatusWithPatch(
 		ctx,
 		h.k8sClient,
 		codebase,
 		codebaseApi.RepositoryProvisioning,
-		util.ProjectPushInProgressStatus,
+		inProgressStatus,
 	); err != nil {
 		return err
 	}
 
-	err = h.pushProject(ctx, codebase.Spec.GetProjectID(), repoContext)
-	if err != nil {
+	if err := h.pushProject(ctx, codebase, repoContext, batched); err != nil {
 		return err
+	}
+
+	if batched {
+		if err := updateGitStatusWithPatch(
+			ctx,
+			h.k8sClient,
+			codebase,
+			codebaseApi.RepositoryProvisioning,
+			util.ProjectPushCompletedStatus,
+		); err != nil {
+			return err
+		}
 	}
 
 	return h.setDefaultBranch(ctx, repoContext, codebase)
@@ -221,36 +242,46 @@ func (h *PutProject) remoteDefaultBranchAbsent(
 // the interrupted push landed: skip regeneration and re-run only the
 // idempotent default-branch setup. A still-absent branch means the push never
 // completed and full provisioning must run again.
+// A batched push creates the remote default branch before it completes: the branch does
+// not prove that the push landed.
 func (h *PutProject) adoptPushedProject(
 	ctx context.Context,
 	codebase *codebaseApi.Codebase,
 	repoContext *GitRepositoryContext,
 ) (bool, error) {
-	if codebase.Status.Git != util.ProjectPushInProgressStatus {
-		return false, nil
-	}
-
 	log := ctrl.LoggerFrom(ctx)
-	log.Info("Push was in progress, checking whether it landed on the remote")
 
-	absent, err := h.remoteDefaultBranchAbsent(ctx, codebase, repoContext)
-	if err != nil {
-		return false, err
-	}
-
-	if absent {
-		log.Info("Interrupted push never landed, re-running full provisioning")
+	switch {
+	case codebase.Status.Git == util.ProjectPushCompletedStatus:
+		log.Info("Batched push is complete, adopting it")
+	case codebase.Status.Git == util.ProjectBatchedPushInProgressStatus:
+		log.Info("Batched push was in progress, continuing it")
 
 		return false, nil
+	case codebase.Status.Git != util.ProjectPushInProgressStatus:
+		return false, nil
+	default:
+		log.Info("Push was in progress, checking whether it landed on the remote")
+
+		absent, err := h.remoteDefaultBranchAbsent(ctx, codebase, repoContext)
+		if err != nil {
+			return false, err
+		}
+
+		if absent {
+			log.Info("Interrupted push never landed, re-running full provisioning")
+
+			return false, nil
+		}
+
+		log.Info("Interrupted push landed on the remote, adopting it")
 	}
 
-	log.Info("Interrupted push landed on the remote, adopting it")
-
-	if err = h.setDefaultBranch(ctx, repoContext, codebase); err != nil {
+	if err := h.setDefaultBranch(ctx, repoContext, codebase); err != nil {
 		return false, err
 	}
 
-	if err = updateGitStatusWithPatch(
+	if err := updateGitStatusWithPatch(
 		ctx,
 		h.k8sClient,
 		codebase,
@@ -261,6 +292,18 @@ func (h *PutProject) adoptPushedProject(
 	}
 
 	return true, nil
+}
+
+// A batched push in progress stays batched after a switch to nameSshKeySecret: a single push
+// leaves the temporary branches on the remote and fails when a remote branch is ahead.
+func pushesInBatches(codebase *codebaseApi.Codebase, repoContext *GitRepositoryContext) bool {
+	if codebase.Status.Git == util.ProjectBatchedPushInProgressStatus {
+		return true
+	}
+
+	return codebase.Spec.Strategy == codebaseApi.Clone &&
+		!codebase.Spec.EmptyProject &&
+		repoContext.Access.Mode() == codebaseApi.GitServerModeHTTPS
 }
 
 func (h *PutProject) replaceDefaultBranch(
@@ -291,7 +334,12 @@ func (h *PutProject) replaceDefaultBranch(
 	return nil
 }
 
-func (h *PutProject) pushProject(ctx context.Context, projectName string, repoContext *GitRepositoryContext) error {
+func (h *PutProject) pushProject(
+	ctx context.Context,
+	codebase *codebaseApi.Codebase,
+	repoContext *GitRepositoryContext,
+	batched bool,
+) error {
 	log := ctrl.LoggerFrom(ctx).WithValues("gitProvider", repoContext.GitServer.Spec.GitProvider)
 
 	log.Info("Start pushing project")
@@ -302,12 +350,16 @@ func (h *PutProject) pushProject(ctx context.Context, projectName string, repoCo
 	if err := gitProvider.AddRemoteLink(
 		ctx,
 		repoContext.WorkDir,
-		repoContext.Access.RepositoryURL(projectName),
+		repoContext.Access.RepositoryURL(codebase.Spec.GetProjectID()),
 	); err != nil {
 		return fmt.Errorf("failed to add remote link: %w", err)
 	}
 
 	log.Info("Start pushing changes and tags into git")
+
+	if batched {
+		return pushProjectInBatches(ctx, codebase, repoContext)
+	}
 
 	if err := gitProvider.Push(
 		ctx,
@@ -321,6 +373,36 @@ func (h *PutProject) pushProject(ctx context.Context, projectName string, repoCo
 	log.Info("Project has been pushed successfully")
 
 	return nil
+}
+
+func pushProjectInBatches(
+	ctx context.Context,
+	codebase *codebaseApi.Codebase,
+	repoContext *GitRepositoryContext,
+) error {
+	log := ctrl.LoggerFrom(ctx)
+
+	remoteAhead, err := repoContext.Access.PushRepository(ctx, repoContext.WorkDir, codebase.Spec.DefaultBranch)
+	if errors.Is(err, gitproviderv2.ErrReferenceRejected) {
+		return fmt.Errorf("failed to push changes and tags into git: "+
+			"if the repository on the GitServer has other history than the cloned repository, "+
+			"delete the repository on the GitServer, it is created again: %w", err)
+	}
+
+	if err != nil {
+		return fmt.Errorf("failed to push changes and tags into git: %w", err)
+	}
+
+	log.Info("Project has been pushed successfully")
+
+	if !remoteAhead {
+		return nil
+	}
+
+	// The next chain steps push all branches of the work directory: the remote refuses those behind it.
+	log.Info("Remote branches are ahead, deleting the work directory", "directory", repoContext.WorkDir)
+
+	return deleteWorkDirectory(repoContext.WorkDir)
 }
 
 func (h *PutProject) createGerritProject(
@@ -389,6 +471,16 @@ func (h *PutProject) checkoutBranch(
 	)
 
 	gitProvider := repoContext.Access.Git()
+	origin := gitProvider
+
+	if codebase.Spec.Strategy == codebaseApi.Clone {
+		var err error
+
+		origin, err = h.sourceGit(ctx, codebase)
+		if err != nil {
+			return err
+		}
+	}
 
 	if codebase.Spec.BranchToCopyInDefaultBranch != "" &&
 		codebase.Spec.DefaultBranch != codebase.Spec.BranchToCopyInDefaultBranch {
@@ -399,8 +491,7 @@ func (h *PutProject) checkoutBranch(
 			codebase.Spec.BranchToCopyInDefaultBranch,
 			repoContext,
 			codebase,
-			h.k8sClient,
-			h.gitProviderFactory,
+			origin,
 		); err != nil {
 			return fmt.Errorf("failed to checkout branch to copy %s: %w", codebase.Spec.BranchToCopyInDefaultBranch, err)
 		}
@@ -432,8 +523,7 @@ func (h *PutProject) checkoutBranch(
 		codebase.Spec.DefaultBranch,
 		repoContext,
 		codebase,
-		h.k8sClient,
-		h.gitProviderFactory,
+		origin,
 	); err != nil {
 		return fmt.Errorf("failed to checkout default branch %s: %w", codebase.Spec.DefaultBranch, err)
 	}
@@ -582,10 +672,19 @@ func (h *PutProject) setDefaultBranch(
 	return nil
 }
 
-func (h *PutProject) tryToCloneRepo(
+func (h *PutProject) sourceGit(ctx context.Context, codebase *codebaseApi.Codebase) (gitproviderv2.Git, error) {
+	username, password, _, err := codebaseutil.GetRepositoryCredentialsIfExists(ctx, codebase, h.k8sClient)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get repository credentials for project provisioning: %w", err)
+	}
+
+	return h.gitProviderFactory(gitproviderv2.Config{Username: username, Token: password}), nil
+}
+
+func (*PutProject) tryToCloneRepo(
 	ctx context.Context,
+	gitProvider gitproviderv2.Git,
 	repoUrl string,
-	repositoryUsername, repositoryPassword string,
 	repoContext *GitRepositoryContext,
 ) error {
 	log := ctrl.LoggerFrom(ctx).WithValues("dest", repoContext.WorkDir, "repoUrl", repoUrl)
@@ -595,13 +694,15 @@ func (h *PutProject) tryToCloneRepo(
 	if util.DoesDirectoryExist(filepath.Join(repoContext.WorkDir, ".git")) {
 		log.Info("Repository already exists")
 
+		// After an interrupted push, origin is the GitServer repository: a checkout would fetch
+		// from it with the clone credentials.
+		if err := gitProvider.AddRemoteLink(ctx, repoContext.WorkDir, repoUrl); err != nil {
+			return fmt.Errorf("failed to set origin to the cloned repository: %w", err)
+		}
+
 		return nil
 	}
 
-	gitProvider := h.gitProviderFactory(gitproviderv2.Config{
-		Username: repositoryUsername,
-		Token:    repositoryPassword,
-	})
 	if err := gitProvider.Clone(ctx, repoUrl, repoContext.WorkDir); err != nil {
 		return fmt.Errorf("failed to clone repository: %w", err)
 	}
@@ -701,12 +802,12 @@ func (h *PutProject) notEmptyProjectProvisioning(
 		return fmt.Errorf("failed to build repo url: %w", err)
 	}
 
-	repoUsername, repoPassword, _, err := codebaseutil.GetRepositoryCredentialsIfExists(ctx, codebase, h.k8sClient)
+	source, err := h.sourceGit(ctx, codebase)
 	if err != nil {
-		return fmt.Errorf("failed to get repository credentials for project provisioning: %w", err)
+		return err
 	}
 
-	if err = h.tryToCloneRepo(ctx, repoUrl, repoUsername, repoPassword, repoContext); err != nil {
+	if err = h.tryToCloneRepo(ctx, source, repoUrl, repoContext); err != nil {
 		return fmt.Errorf("failed to clone template project: %w", err)
 	}
 

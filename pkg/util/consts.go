@@ -47,6 +47,12 @@ const (
 	// push landed and provisioning must adopt it: pushing regenerated history
 	// would silently replace the remote branch.
 	ProjectPushInProgressStatus = "push_in_progress"
+	// ProjectBatchedPushInProgressStatus is ProjectPushInProgressStatus for a push in batches:
+	// a present remote default branch can be incomplete.
+	ProjectBatchedPushInProgressStatus = "batched_push_in_progress"
+	// ProjectPushCompletedStatus marks that every batch of the initial history is on the
+	// remote. The default branch is not set yet.
+	ProjectPushCompletedStatus = "push_completed"
 
 	GithubDomain = "https://github.com/KubeRocketCI"
 
