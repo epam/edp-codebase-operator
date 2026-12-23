@@ -98,6 +98,24 @@ func (g *git) ResolveRemoteReference(ctx context.Context, repoURL, ref string) (
 	return c.ResolveRemoteReference(ctx, repoURL, ref)
 }
 
+func (g *git) ListRemoteReferences(ctx context.Context, repoURL string) (map[string]string, error) {
+	c, err := g.fresh(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return c.ListRemoteReferences(ctx, repoURL)
+}
+
+func (g *git) FetchObjects(ctx context.Context, directory string, refs ...string) error {
+	c, err := g.fresh(ctx)
+	if err != nil {
+		return err
+	}
+
+	return c.FetchObjects(ctx, directory, refs...)
+}
+
 func (g *git) CreateRemoteBranchViaRefUpdate(ctx context.Context, repoURL, branchName, fromRef string) error {
 	c, err := g.fresh(ctx)
 	if err != nil {

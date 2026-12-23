@@ -91,6 +91,15 @@ func (a *Access) Git() gitproviderv2.Git {
 	return &git{access: a}
 }
 
+// See BatchPusher.Push for the batch order, the result and the error modes. Each push and retry reads
+// the GitServer secret.
+func (a *Access) PushRepository(
+	ctx context.Context,
+	directory, defaultBranch string,
+) (remoteAhead bool, err error) {
+	return gitproviderv2.NewBatchPusher(a.Git(), maxPushBytes(a.provider)).Push(ctx, directory, defaultBranch)
+}
+
 // Call Credentials before each API or SSH operation. Use the result within 60 seconds.
 func (a *Access) Credentials(ctx context.Context) (Credentials, error) {
 	secret, err := a.readSecret(ctx)

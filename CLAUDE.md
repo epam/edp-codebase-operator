@@ -67,7 +67,8 @@ pkg/gitprovider/           — Per-provider adapters: github.go, gitlab.go, bitb
 pkg/client/jira/           — Jira REST client (go-jira wrapper + mockable Client interface)
 pkg/gerrit/                — SSH-based Gerrit client
 pkg/gitaccess/             — Resolves a GitServer to its secret name, mode, repository URL, Git client and credentials. Get these from it; do not read spec.secretRef, spec.nameSshKeySecret or the secret keys elsewhere
-pkg/git/                   — Git provider + factory (supports SSH/HTTPS auth): clone, push, fetch, checkout, commit run the git binary; ref, init and packless remote operations use go-git
+pkg/git/                   — Git provider + factory (supports SSH/HTTPS auth): clone, push, fetch, checkout, commit run the git binary; ref, init and packless remote operations use go-git. BatchPusher (batch_push.go) copies a whole repository in pushes under a size limit; call it through gitaccess Access.PushRepository
+pkg/git/gittest/           — TLS server with the Git HTTP backend, for tests only
 pkg/webhook/               — Admission webhooks: Codebase and CodebaseBranch validation
 pkg/objectmodifier/        — Applies default values / label patches before reconcile logic
 pkg/util/                  — Shared helpers (workdir, timeouts, URL utilities, templates)

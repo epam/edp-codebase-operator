@@ -85,9 +85,7 @@ func TestCheckoutBranch_ShouldFailOnGetCurrentBranchName(t *testing.T) {
 		}).Resolve(gs),
 		RepoGitUrl: "repo",
 		WorkDir:    "project-path",
-	}, c, fakeCl, func(config gitproviderv2.Config) gitproviderv2.Git {
-		return mGit
-	})
+	}, c, mGit)
 	assert.Error(t, err)
 
 	if !strings.Contains(err.Error(), "FATAL:FAILED") {
@@ -156,9 +154,7 @@ func TestCheckoutBranch_ShouldFailOnCheckout(t *testing.T) {
 		}).Resolve(gs),
 		RepoGitUrl: "repo",
 		WorkDir:    "project-path",
-	}, c, fakeCl, func(config gitproviderv2.Config) gitproviderv2.Git {
-		return mGit
-	})
+	}, c, mGit)
 	assert.Error(t, err)
 
 	if !strings.Contains(err.Error(), "FATAL:FAILED") {
@@ -232,8 +228,6 @@ func TestCheckoutBranch_ShouldPassForCloneStrategy(t *testing.T) {
 		}).Resolve(gs),
 		RepoGitUrl: "repo",
 		WorkDir:    "project-path",
-	}, c, fakeCl, func(config gitproviderv2.Config) gitproviderv2.Git {
-		return mGit
-	})
+	}, c, mGit)
 	assert.NoError(t, err)
 }

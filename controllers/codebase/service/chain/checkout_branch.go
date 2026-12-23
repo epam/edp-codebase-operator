@@ -5,20 +5,19 @@ import (
 	"fmt"
 
 	ctrl "sigs.k8s.io/controller-runtime"
-	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
-	codebaseutil "github.com/epam/edp-codebase-operator/v2/pkg/codebase"
 	gitproviderv2 "github.com/epam/edp-codebase-operator/v2/pkg/git"
 )
 
+// origin holds the credentials of the current origin remote. Clone strategy: the cloned repository
+// before the push, the GitServer after it.
 func CheckoutBranch(
 	ctx context.Context,
 	branchName string,
 	repoContext *GitRepositoryContext,
 	cb *codebaseApi.Codebase,
-	c client.Client,
-	gitProviderFactory func(config gitproviderv2.Config) gitproviderv2.Git,
+	origin gitproviderv2.Git,
 ) error {
 	log := ctrl.LoggerFrom(ctx)
 	gitProvider := repoContext.Access.Git()
@@ -40,17 +39,7 @@ func CheckoutBranch(
 		}
 
 	case "clone":
-		user, password, _, err := codebaseutil.GetRepositoryCredentialsIfExists(ctx, cb, c)
-		if err != nil {
-			return fmt.Errorf("failed to get repository credentials for checkout (clone strategy): %w", err)
-		}
-
-		cfg := gitproviderv2.Config{
-			Username: user,
-			Token:    password,
-		}
-
-		if err := gitProviderFactory(cfg).Checkout(ctx, repoContext.WorkDir, branchName, true); err != nil {
+		if err := origin.Checkout(ctx, repoContext.WorkDir, branchName, true); err != nil {
 			return fmt.Errorf("failed to checkout to default branch %s (clone strategy): %w", branchName, err)
 		}
 	case "import":

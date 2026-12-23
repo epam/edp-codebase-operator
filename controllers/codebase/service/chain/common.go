@@ -116,7 +116,7 @@ func PrepareGitRepository(
 
 	log.Info("Start checkout default branch", "branch", codebase.Spec.DefaultBranch)
 
-	err = CheckoutBranch(ctx, codebase.Spec.DefaultBranch, gitRepoCtx, codebase, c, gitProviderFactory)
+	err = CheckoutBranch(ctx, codebase.Spec.DefaultBranch, gitRepoCtx, codebase, gitProvider)
 	if err != nil {
 		return nil, fmt.Errorf("failed to checkout default branch %v: %w", codebase.Spec.DefaultBranch, err)
 	}

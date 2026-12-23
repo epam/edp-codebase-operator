@@ -8,6 +8,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"os/exec"
@@ -36,14 +37,26 @@ const (
 	hostKeyChangedMsg = "REMOTE HOST IDENTIFICATION HAS CHANGED"
 	hostKeyRevokedMsg = "REVOKED HOST KEY DETECTED"
 
-	// git push stderr text for a remote without atomic push, matched by substring. Re-check on git upgrades.
+	// git push stderr text, matched by substring. Re-check on git upgrades.
 	atomicUnsupportedMsg = "does not support --atomic"
+	packTooLargeMsg      = "pack exceeds maximum allowed size"
+	bodyTooLargeMsg      = "HTTP 413"
+	refRejectedMsg       = "[rejected]"
+	refRemoteRejectedMsg = "[remote rejected]"
 
 	// Network stall bounds for remote operations, in seconds.
 	httpStallSeconds = 600
 	sshConnectSecs   = 30
 	sshAliveSecs     = 15
 	sshAliveMax      = 4
+)
+
+var (
+	// ErrPackTooLarge is returned when the pack of a push is over the size limit of the remote or of a proxy.
+	ErrPackTooLarge = errors.New("push is over the size limit of the remote")
+
+	// ErrReferenceRejected is returned when a push reached the remote and a reference update was refused.
+	ErrReferenceRejected = errors.New("reference update rejected")
 )
 
 var (
@@ -101,9 +114,8 @@ var remoteConfig = []gitConfig{
 
 var _ Git = (*CLIGitProvider)(nil)
 
-// CLIGitProvider runs the operations that read or write packfiles or the work tree through
-// the git binary: Clone, Push, Commit, Checkout, CheckoutRemoteBranch, CreateChildBranch.
-// go-git holds that data in the operator process. All other operations stay on go-git.
+// CLIGitProvider runs the operations that transfer packfiles or write the work tree through the
+// git binary: go-git would hold that data in the operator process.
 type CLIGitProvider struct {
 	*GitProvider
 }
@@ -250,6 +262,8 @@ func emptyDirectory(path string) error {
 // Push pushes refspecs to origin without forcing. Without refspecs it pushes all branches.
 // The push is atomic when the remote supports it: a rejected ref then leaves every ref unchanged.
 // Otherwise it is a plain push, which can update some refs while the remote rejects others.
+//
+// Error modes: ErrPackTooLarge and ErrReferenceRejected. Every other error can be temporary.
 func (p *CLIGitProvider) Push(ctx context.Context, directory string, refspecs ...string) error {
 	log := ctrl.LoggerFrom(ctx).WithValues("directory", directory)
 	log.Info("Pushing changes with git CLI")
@@ -264,7 +278,8 @@ func (p *CLIGitProvider) Push(ctx context.Context, directory string, refspecs ..
 	}
 
 	push := func(options ...string) error {
-		args := append(append([]string{"-C", directory, "push"}, options...), "--", "origin")
+		args := append([]string{"-C", directory, "-c", "http.version=HTTP/1.1", "push"}, options...)
+		args = append(args, "--", "origin")
 
 		return p.runRemote(ctx, origin, append(args, refspecs...)...)
 	}
@@ -417,6 +432,23 @@ func (p *CLIGitProvider) fetchOrigin(ctx context.Context, directory string) erro
 	return nil
 }
 
+func (p *CLIGitProvider) FetchObjects(ctx context.Context, directory string, refs ...string) error {
+	origin, err := p.originURL(ctx, directory)
+	if err != nil {
+		return fmt.Errorf("failed to fetch objects: %w", err)
+	}
+
+	args := append([]string{
+		"-C", directory, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--refmap=", "--", "origin",
+	}, refs...)
+
+	if err := p.runRemote(ctx, origin, args...); err != nil {
+		return fmt.Errorf("failed to fetch objects: %w", remoteErr(err, origin))
+	}
+
+	return nil
+}
+
 // switchBranch force-switches to branchName, or creates it from HEAD when create is set.
 // Only refs/heads/<branchName> matches: no tag, no remote-tracking branch guess, and a name
 // that starts with "-" is never read as an option.
@@ -478,7 +510,18 @@ func (p *CLIGitProvider) outputLocal(ctx context.Context, args ...string) (strin
 	return p.exec(ctx, gitEnv(), args...)
 }
 
-// exec returns stdout; on failure the error carries redacted stderr and stdout.
+// exec returns the last maxCapture bytes of stdout. Errors are those of run.
+func (p *CLIGitProvider) exec(ctx context.Context, env []string, args ...string) (string, error) {
+	stdout := &tailBuffer{limit: maxCapture}
+	if err := p.run(ctx, env, nil, stdout, args...); err != nil {
+		return "", err
+	}
+
+	return stdout.String(), nil
+}
+
+// run executes git with stdin and stdout; on failure the error carries redacted stderr, and stdout
+// when it is a tailBuffer.
 //
 // git runs in its own process group. On context cancellation the group gets SIGTERM, so git
 // removes its lock files, and SIGKILL after terminateGrace. After a SIGKILL the lock files in
@@ -486,8 +529,14 @@ func (p *CLIGitProvider) outputLocal(ctx context.Context, args ...string) (strin
 // The error then wraps ctx.Err().
 //
 // When git ends with an error, or exits 0 while a child holds the output pipes, the process
-// group gets SIGKILL before exec returns.
-func (p *CLIGitProvider) exec(ctx context.Context, env []string, args ...string) (string, error) {
+// group gets SIGKILL before run returns.
+func (p *CLIGitProvider) run(
+	ctx context.Context,
+	env []string,
+	stdin io.Reader,
+	stdout io.Writer,
+	args ...string,
+) error {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Env = withCeiling(env, args)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -516,8 +565,9 @@ func (p *CLIGitProvider) exec(ctx context.Context, env []string, args ...string)
 		return syscall.Kill(-pgid, syscall.SIGTERM)
 	}
 
-	stdout, stderr := &tailBuffer{limit: maxCapture}, &tailBuffer{limit: maxCapture}
+	stderr := &tailBuffer{limit: maxCapture}
 
+	cmd.Stdin = stdin
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 
@@ -537,15 +587,20 @@ func (p *CLIGitProvider) exec(ctx context.Context, env []string, args ...string)
 			removeLocks(args)
 		}
 
-		err = cliError(err, p.redact(stderr.String()+stdout.String()))
+		output := stderr.String()
+		if tail, ok := stdout.(*tailBuffer); ok {
+			output += tail.String()
+		}
+
+		err = cliError(err, p.redact(output))
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			err = fmt.Errorf("%w: %w", ctxErr, err)
 		}
 
-		return "", err
+		return err
 	}
 
-	return stdout.String(), nil
+	return nil
 }
 
 // hasExitCode reports whether err comes from a git process that exited with code.
@@ -651,9 +706,22 @@ func removeLocks(args []string) {
 }
 
 // cliError maps ssh host key failures to knownhosts errors so remoteErr can enrich them.
+// The size message wins over a rejection: git also reports each reference of an oversized pack as
+// rejected.
 func cliError(err error, output string) error {
+	tooLarge := strings.Contains(output, packTooLargeMsg) || strings.Contains(output, bodyTooLargeMsg)
+	rejected := strings.Contains(output, refRejectedMsg) || strings.Contains(output, refRemoteRejectedMsg)
+
 	output = truncate(strings.TrimSpace(output), maxCLIOutput)
 	base := fmt.Errorf("git: %w: %s", err, output)
+
+	if tooLarge {
+		return fmt.Errorf("%w: %w", ErrPackTooLarge, base)
+	}
+
+	if rejected {
+		return fmt.Errorf("%w: %w", ErrReferenceRejected, base)
+	}
 
 	if !strings.Contains(output, hostKeyFailedMsg) {
 		return base

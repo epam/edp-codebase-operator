@@ -573,6 +573,82 @@ func (_c *MockGit_CreateRemoteBranchViaRefUpdate_Call) RunAndReturn(run func(ctx
 	return _c
 }
 
+// FetchObjects provides a mock function for the type MockGit
+func (_mock *MockGit) FetchObjects(ctx context.Context, directory string, refs ...string) error {
+	// string
+	_va := make([]interface{}, len(refs))
+	for _i := range refs {
+		_va[_i] = refs[_i]
+	}
+	var _ca []interface{}
+	_ca = append(_ca, ctx, directory)
+	_ca = append(_ca, _va...)
+	ret := _mock.Called(_ca...)
+
+	if len(ret) == 0 {
+		panic("no return value specified for FetchObjects")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, ...string) error); ok {
+		r0 = returnFunc(ctx, directory, refs...)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockGit_FetchObjects_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FetchObjects'
+type MockGit_FetchObjects_Call struct {
+	*mock.Call
+}
+
+// FetchObjects is a helper method to define mock.On call
+//   - ctx context.Context
+//   - directory string
+//   - refs ...string
+func (_e *MockGit_Expecter) FetchObjects(ctx interface{}, directory interface{}, refs ...interface{}) *MockGit_FetchObjects_Call {
+	return &MockGit_FetchObjects_Call{Call: _e.mock.On("FetchObjects",
+		append([]interface{}{ctx, directory}, refs...)...)}
+}
+
+func (_c *MockGit_FetchObjects_Call) Run(run func(ctx context.Context, directory string, refs ...string)) *MockGit_FetchObjects_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 []string
+		variadicArgs := make([]string, len(args)-2)
+		for i, a := range args[2:] {
+			if a != nil {
+				variadicArgs[i] = a.(string)
+			}
+		}
+		arg2 = variadicArgs
+		run(
+			arg0,
+			arg1,
+			arg2...,
+		)
+	})
+	return _c
+}
+
+func (_c *MockGit_FetchObjects_Call) Return(err error) *MockGit_FetchObjects_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockGit_FetchObjects_Call) RunAndReturn(run func(ctx context.Context, directory string, refs ...string) error) *MockGit_FetchObjects_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetCurrentBranchName provides a mock function for the type MockGit
 func (_mock *MockGit) GetCurrentBranchName(ctx context.Context, directory string) (string, error) {
 	ret := _mock.Called(ctx, directory)
@@ -760,6 +836,74 @@ func (_c *MockGit_ListRemoteBranches_Call) Return(strings []string, err error) *
 }
 
 func (_c *MockGit_ListRemoteBranches_Call) RunAndReturn(run func(ctx context.Context, repoURL string) ([]string, error)) *MockGit_ListRemoteBranches_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListRemoteReferences provides a mock function for the type MockGit
+func (_mock *MockGit) ListRemoteReferences(ctx context.Context, repoURL string) (map[string]string, error) {
+	ret := _mock.Called(ctx, repoURL)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListRemoteReferences")
+	}
+
+	var r0 map[string]string
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (map[string]string, error)); ok {
+		return returnFunc(ctx, repoURL)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) map[string]string); ok {
+		r0 = returnFunc(ctx, repoURL)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(map[string]string)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, repoURL)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockGit_ListRemoteReferences_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListRemoteReferences'
+type MockGit_ListRemoteReferences_Call struct {
+	*mock.Call
+}
+
+// ListRemoteReferences is a helper method to define mock.On call
+//   - ctx context.Context
+//   - repoURL string
+func (_e *MockGit_Expecter) ListRemoteReferences(ctx interface{}, repoURL interface{}) *MockGit_ListRemoteReferences_Call {
+	return &MockGit_ListRemoteReferences_Call{Call: _e.mock.On("ListRemoteReferences", ctx, repoURL)}
+}
+
+func (_c *MockGit_ListRemoteReferences_Call) Run(run func(ctx context.Context, repoURL string)) *MockGit_ListRemoteReferences_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockGit_ListRemoteReferences_Call) Return(stringToString map[string]string, err error) *MockGit_ListRemoteReferences_Call {
+	_c.Call.Return(stringToString, err)
+	return _c
+}
+
+func (_c *MockGit_ListRemoteReferences_Call) RunAndReturn(run func(ctx context.Context, repoURL string) (map[string]string, error)) *MockGit_ListRemoteReferences_Call {
 	_c.Call.Return(run)
 	return _c
 }
