@@ -5,27 +5,21 @@ import (
 	"fmt"
 	"strconv"
 
-	corev1 "k8s.io/api/core/v1"
 	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
 	gitproviderv2 "github.com/epam/edp-codebase-operator/v2/pkg/git"
+	"github.com/epam/edp-codebase-operator/v2/pkg/gitaccess"
 	"github.com/epam/edp-codebase-operator/v2/pkg/util"
 )
 
-// GitRepositoryContext holds all context needed for git operations.
-// It contains the GitServer configuration, credentials, and paths
-// required for SSH-based git operations.
 type GitRepositoryContext struct {
-	GitServer       *codebaseApi.GitServer
-	GitServerSecret *corev1.Secret
-	PrivateSSHKey   string
-	UserName        string
-	Token           string
-	RepoGitUrl      string
-	WorkDir         string
+	GitServer  *codebaseApi.GitServer
+	Access     *gitaccess.Access
+	RepoGitUrl string
+	WorkDir    string
 }
 
 func setIntermediateSuccessFields(
@@ -94,18 +88,7 @@ func updateGitStatusWithPatch(
 	return nil
 }
 
-// PrepareGitRepository performs complete git repository preparation workflow:
-// 1. Retrieves GitServer resource and its Secret
-// 2. Extracts SSH credentials and builds repository paths
-// 3. Clones repository via SSH if not already present locally
-// 4. Checks out the codebase's default branch
-//
-// This function handles the common git setup operations shared across
-// multiple chain handlers. Provider-specific operations (e.g., Gerrit hooks)
-// should be handled by the caller after this function returns.
-//
-// Returns GitRepositoryContext containing all necessary context for
-// subsequent git operations (commit, push, etc.).
+// PrepareGitRepository leaves provider-specific steps, such as Gerrit hooks, to the caller.
 func PrepareGitRepository(
 	ctx context.Context,
 	c client.Client,
@@ -114,17 +97,12 @@ func PrepareGitRepository(
 ) (*GitRepositoryContext, error) {
 	log := ctrl.LoggerFrom(ctx)
 
-	gitRepoCtx, err := GetGitRepositoryContext(ctx, c, codebase)
+	gitRepoCtx, err := GetGitRepositoryContext(ctx, c, codebase, gitProviderFactory)
 	if err != nil {
 		return nil, err
 	}
 
-	gitProvider := gitProviderFactory(
-		gitproviderv2.NewConfigFromGitServerAndSecret(
-			gitRepoCtx.GitServer,
-			gitRepoCtx.GitServerSecret,
-		),
-	)
+	gitProvider := gitRepoCtx.Access.Git()
 
 	if !util.DoesDirectoryExist(gitRepoCtx.WorkDir) || util.IsDirectoryEmpty(gitRepoCtx.WorkDir) {
 		log.Info("Start cloning repository", "url", gitRepoCtx.RepoGitUrl)
@@ -152,6 +130,7 @@ func GetGitRepositoryContext(
 	ctx context.Context,
 	c client.Client,
 	codebase *codebaseApi.Codebase,
+	gitProviderFactory gitproviderv2.GitProviderFactory,
 ) (*GitRepositoryContext, error) {
 	gitServer := &codebaseApi.GitServer{}
 	if err := c.Get(
@@ -162,22 +141,12 @@ func GetGitRepositoryContext(
 		return nil, fmt.Errorf("failed to get GitServer: %w", err)
 	}
 
-	gitServerSecret := &corev1.Secret{}
-	if err := c.Get(
-		ctx,
-		client.ObjectKey{Name: gitServer.Spec.NameSshKeySecret, Namespace: codebase.Namespace},
-		gitServerSecret,
-	); err != nil {
-		return nil, fmt.Errorf("failed to get GitServer secret: %w", err)
-	}
+	access := gitaccess.NewResolver(c, gitProviderFactory).Resolve(gitServer)
 
 	return &GitRepositoryContext{
-		GitServer:       gitServer,
-		GitServerSecret: gitServerSecret,
-		PrivateSSHKey:   string(gitServerSecret.Data[util.PrivateSShKeyName]),
-		UserName:        string(gitServerSecret.Data[util.GitServerSecretUserNameField]),
-		Token:           string(gitServerSecret.Data[util.GitServerSecretTokenField]),
-		RepoGitUrl:      util.GetProjectGitUrl(gitServer, gitServerSecret, codebase.Spec.GetProjectID()),
-		WorkDir:         util.GetWorkDir(codebase.Name, codebase.Namespace),
+		GitServer:  gitServer,
+		Access:     access,
+		RepoGitUrl: access.RepositoryURL(codebase.Spec.GetProjectID()),
+		WorkDir:    util.GetWorkDir(codebase.Name, codebase.Namespace),
 	}, nil
 }

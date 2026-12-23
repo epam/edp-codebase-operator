@@ -16,7 +16,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
-	"github.com/epam/edp-codebase-operator/v2/pkg/model"
+	gitproviderv2 "github.com/epam/edp-codebase-operator/v2/pkg/git"
+	"github.com/epam/edp-codebase-operator/v2/pkg/gitaccess"
 	codebasepredicate "github.com/epam/edp-codebase-operator/v2/pkg/predicate"
 )
 
@@ -33,6 +34,10 @@ func NewReconcileGitServer(c client.Client) *ReconcileGitServer {
 
 type ReconcileGitServer struct {
 	client client.Client
+}
+
+func (r *ReconcileGitServer) access(gitServer *codebaseApi.GitServer) *gitaccess.Access {
+	return gitaccess.NewResolver(r.client, gitproviderv2.NewGitProviderFactory).Resolve(gitServer)
 }
 
 func (r *ReconcileGitServer) SetupWithManager(mgr ctrl.Manager) error {
@@ -74,7 +79,6 @@ func (r *ReconcileGitServer) Reconcile(ctx context.Context, request reconcile.Re
 	}
 
 	oldStatus := instance.Status
-	gitServer := model.ConvertToGitServer(instance)
 
 	if err := r.ensureSecretOwnership(ctx, instance); err != nil {
 		instance.Status.SetFailed(err.Error())
@@ -89,7 +93,7 @@ func (r *ReconcileGitServer) Reconcile(ctx context.Context, request reconcile.Re
 		return reconcile.Result{RequeueAfter: defaultRequeueTime}, nil
 	}
 
-	if err := r.checkConnectionToGitServer(ctx, gitServer); err != nil {
+	if err := r.checkConnectionToGitServer(ctx, instance); err != nil {
 		instance.Status.SetFailed(err.Error())
 		instance.Status.Connected = false
 
@@ -129,22 +133,30 @@ func (r *ReconcileGitServer) Reconcile(ctx context.Context, request reconcile.Re
 	}, nil
 }
 
-// ensureSecretOwnership makes the GitServer the controller owner of its credentials Secret so
+// ensureSecretOwnership makes a legacy GitServer the controller owner of its secret so
 // that Kubernetes garbage-collects the Secret when the GitServer is deleted, regardless of the
 // deletion path (portal UI, kubectl, CLI).
+// The secret of a GitServer with secretRef can hold values that a user wrote by hand and that
+// External Secrets Operator cannot restore. An ExternalSecret that merges into it sets no owner.
 func (r *ReconcileGitServer) ensureSecretOwnership(ctx context.Context, gitServer *codebaseApi.GitServer) error {
+	access := r.access(gitServer)
+	if access.Mode() == codebaseApi.GitServerModeHTTPS {
+		return nil
+	}
+
+	secretName := access.SecretName()
 	secret := &coreV1.Secret{}
 
 	if err := r.client.Get(ctx, types.NamespacedName{
 		Namespace: gitServer.Namespace,
-		Name:      gitServer.Spec.NameSshKeySecret,
+		Name:      secretName,
 	}, secret); err != nil {
 		if k8sErrors.IsNotFound(err) {
 			// The secret hasn't been provisioned yet; a later reconcile will set ownership.
 			return nil
 		}
 
-		return fmt.Errorf("failed to get secret %s: %w", gitServer.Spec.NameSshKeySecret, err)
+		return fmt.Errorf("failed to get secret %s: %w", secretName, err)
 	}
 
 	// Leave the secret untouched if it already has a controller owner: either this GitServer
@@ -162,7 +174,7 @@ func (r *ReconcileGitServer) ensureSecretOwnership(ctx context.Context, gitServe
 
 	for i := range gitServers.Items {
 		if gitServers.Items[i].Name != gitServer.Name &&
-			gitServers.Items[i].Spec.NameSshKeySecret == gitServer.Spec.NameSshKeySecret {
+			r.access(&gitServers.Items[i]).SecretName() == secretName {
 			return nil
 		}
 	}
@@ -178,21 +190,26 @@ func (r *ReconcileGitServer) ensureSecretOwnership(ctx context.Context, gitServe
 	return nil
 }
 
-func (r *ReconcileGitServer) checkConnectionToGitServer(ctx context.Context, gitServer *model.GitServer) error {
+// checkConnectionToGitServer checks the SSH connection of a legacy GitServer.
+// A GitServer with secretRef has no connection check.
+func (r *ReconcileGitServer) checkConnectionToGitServer(ctx context.Context, gitServer *codebaseApi.GitServer) error {
 	log := ctrl.LoggerFrom(ctx)
-	log.Info("Start CheckConnectionToGitServer method", "host", gitServer.GitHost)
+	log.Info("Start CheckConnectionToGitServer method", "host", gitServer.Spec.GitHost)
 
-	sshSecret := &coreV1.Secret{}
+	access := r.access(gitServer)
 
-	err := r.client.Get(ctx, types.NamespacedName{
-		Namespace: gitServer.Namespace,
-		Name:      gitServer.NameSshKeySecret,
-	}, sshSecret)
+	creds, err := access.Credentials(ctx)
 	if err != nil {
-		return fmt.Errorf("failed to get secret %s: %w", gitServer.NameSshKeySecret, err)
+		return err
 	}
 
-	sshData := extractSshData(gitServer, sshSecret)
+	if access.Mode() != codebaseApi.GitServerModeSSH {
+		log.Info("GitServer uses HTTPS. Skipping connection check to git server")
+
+		return nil
+	}
+
+	sshData := creds.SSH
 
 	log.Info("Data from request is extracted", "host", sshData.Host, "port", sshData.Port)
 

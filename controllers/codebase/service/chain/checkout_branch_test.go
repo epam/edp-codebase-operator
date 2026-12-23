@@ -16,6 +16,7 @@ import (
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
 	gitproviderv2 "github.com/epam/edp-codebase-operator/v2/pkg/git"
 	gitServerMocks "github.com/epam/edp-codebase-operator/v2/pkg/git/mocks"
+	"github.com/epam/edp-codebase-operator/v2/pkg/gitaccess"
 	"github.com/epam/edp-codebase-operator/v2/pkg/util"
 )
 
@@ -78,13 +79,12 @@ func TestCheckoutBranch_ShouldFailOnGetCurrentBranchName(t *testing.T) {
 	mGit.On("GetCurrentBranchName", testify.Anything, "project-path").Return("", errors.New("FATAL:FAILED"))
 
 	err := CheckoutBranch(context.Background(), "branch", &GitRepositoryContext{
-		GitServer:       gs,
-		GitServerSecret: ssh,
-		PrivateSSHKey:   "fake-ssh-key",
-		UserName:        "user",
-		Token:           "pass",
-		RepoGitUrl:      "repo",
-		WorkDir:         "project-path",
+		GitServer: gs,
+		Access: gitaccess.NewResolver(fakeCl, func(gitproviderv2.Config) gitproviderv2.Git {
+			return mGit
+		}).Resolve(gs),
+		RepoGitUrl: "repo",
+		WorkDir:    "project-path",
 	}, c, fakeCl, func(config gitproviderv2.Config) gitproviderv2.Git {
 		return mGit
 	})
@@ -150,13 +150,12 @@ func TestCheckoutBranch_ShouldFailOnCheckout(t *testing.T) {
 	mGit.On("Checkout", testify.Anything, "project-path", "branch", true).Return(errors.New("FATAL:FAILED"))
 
 	err := CheckoutBranch(context.Background(), "branch", &GitRepositoryContext{
-		GitServer:       gs,
-		GitServerSecret: ssh,
-		PrivateSSHKey:   "fake-ssh-key",
-		UserName:        "user1",
-		Token:           "pass1",
-		RepoGitUrl:      "repo",
-		WorkDir:         "project-path",
+		GitServer: gs,
+		Access: gitaccess.NewResolver(fakeCl, func(gitproviderv2.Config) gitproviderv2.Git {
+			return mGit
+		}).Resolve(gs),
+		RepoGitUrl: "repo",
+		WorkDir:    "project-path",
 	}, c, fakeCl, func(config gitproviderv2.Config) gitproviderv2.Git {
 		return mGit
 	})
@@ -227,13 +226,12 @@ func TestCheckoutBranch_ShouldPassForCloneStrategy(t *testing.T) {
 	mGit.On("CheckoutRemoteBranch", testify.Anything, "project-path", "branch").Return(nil)
 
 	err := CheckoutBranch(context.Background(), "branch", &GitRepositoryContext{
-		GitServer:       gs,
-		GitServerSecret: ssh,
-		PrivateSSHKey:   "fake",
-		UserName:        "user",
-		Token:           "pass",
-		RepoGitUrl:      "repo",
-		WorkDir:         "project-path",
+		GitServer: gs,
+		Access: gitaccess.NewResolver(fakeCl, func(gitproviderv2.Config) gitproviderv2.Git {
+			return mGit
+		}).Resolve(gs),
+		RepoGitUrl: "repo",
+		WorkDir:    "project-path",
 	}, c, fakeCl, func(config gitproviderv2.Config) gitproviderv2.Git {
 		return mGit
 	})

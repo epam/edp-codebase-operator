@@ -8,9 +8,16 @@ administrative commands.
 **Verification cannot be disabled.** An operator that accepts any host key can be
 made to hand source code and credentials to whoever controls the network path.
 
-GitServers that authenticate with a token over HTTPS are not affected — they
-never open an SSH connection. Only GitServers whose credentials secret contains
-an `id_rsa` key are.
+The field that names the GitServer secret selects the transport:
+
+| Field | Transport | Host key needed |
+|---|---|---|
+| `spec.secretRef` | HTTPS only. An `id_rsa` key in the secret is ignored | No |
+| `spec.nameSshKeySecret` | SSH only. The secret must contain `id_rsa` | Yes |
+
+The keys of the secret do not select the transport: a GitServer with
+`nameSshKeySecret` and a secret without `id_rsa` does not fall back to HTTPS.
+GitHub GitServers need `secretRef`; Gerrit GitServers need `nameSshKeySecret`.
 
 ## Where the host keys live
 
@@ -84,12 +91,13 @@ Pin the port the operator actually connects on, which is not always
 | Operation | Port used | known_hosts entry |
 |---|---|---|
 | GitServer connectivity check, and all Gerrit access | `spec.sshPort` | `[git.example.com]:2222 ...` |
-| Repository clone, fetch, push and branch operations for github, gitlab and bitbucket providers | always 22 | `git.example.com ...` |
+| Repository clone, fetch, push and branch operations for gitlab and bitbucket providers | always 22 | `git.example.com ...` |
 
 The second row is a consequence of the repository URL format for those
-providers: `GetSSHUrl` builds the scp-style `git@host:path.git`, which carries
-no port, so the SSH client uses 22. `spec.sshPort` is honoured only for Gerrit
-URLs and for the connectivity check.
+providers: the scp-style `git@host:path.git` carries no port, so the SSH client
+uses 22. `spec.sshPort` is honoured only for Gerrit URLs and for the
+connectivity check. Without `spec.sshPort`, the connectivity check for gitlab
+and bitbucket uses 22; Gerrit has no default.
 
 **If your git server's `sshPort` is not 22, pin both forms**, or the GitServer
 will report healthy while codebase operations fail (or the reverse). Scan each
@@ -125,12 +133,12 @@ failure happens during a repository operation.
 Before upgrading, list the GitServers that use SSH:
 
 ```sh
-kubectl get gitservers -o json | jq -r '.items[] | select(.spec.gitProvider) |
-  "\(.metadata.name) \(.spec.gitHost):\(.spec.sshPort) secret=\(.spec.nameSshKeySecret)"'
+kubectl get gitservers -o json | jq -r '.items[] | select(.spec.nameSshKeySecret) |
+  "\(.metadata.name) \(.spec.gitHost):\(.spec.sshPort // 22) secret=\(.spec.nameSshKeySecret)"'
 ```
 
-For each one whose secret contains an `id_rsa` key and whose host is not
-github.com, gitlab.com, bitbucket.org or ssh.bitbucket.org, add its host keys to
-`knownHosts.entries` as part of the upgrade. GitServers left unpinned will
-report `connected: false` until their keys are added; no data is lost and the
-operator recovers on the next reconcile once the entry is present.
+For each one whose host is not github.com, gitlab.com, bitbucket.org or
+ssh.bitbucket.org, add its host keys to `knownHosts.entries` as part of the
+upgrade. GitServers left unpinned will report `connected: false` until their
+keys are added; no data is lost and the operator recovers on the next reconcile
+once the entry is present.

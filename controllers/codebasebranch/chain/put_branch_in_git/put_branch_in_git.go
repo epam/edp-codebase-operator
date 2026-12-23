@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	corev1 "k8s.io/api/core/v1"
 	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -13,6 +12,7 @@ import (
 	"github.com/epam/edp-codebase-operator/v2/controllers/codebasebranch/chain/handler"
 	"github.com/epam/edp-codebase-operator/v2/controllers/codebasebranch/service"
 	gitproviderv2 "github.com/epam/edp-codebase-operator/v2/pkg/git"
+	"github.com/epam/edp-codebase-operator/v2/pkg/gitaccess"
 	"github.com/epam/edp-codebase-operator/v2/pkg/model"
 	"github.com/epam/edp-codebase-operator/v2/pkg/util"
 )
@@ -72,24 +72,9 @@ func (h PutBranchInGit) ServeRequest(ctx context.Context, branch *codebaseApi.Co
 		return fmt.Errorf("failed to fetch GitServer: %w", err)
 	}
 
-	secret := &corev1.Secret{}
-	if err := h.Client.Get(
-		ctx,
-		client.ObjectKey{
-			Namespace: branch.Namespace,
-			Name:      gitServer.Spec.NameSshKeySecret,
-		},
-		secret,
-	); err != nil {
-		err = fmt.Errorf("failed to get %v secret: %w", gitServer.Spec.NameSshKeySecret, err)
-		putGitBranchSetFailedFields(branch, err.Error())
-
-		return err
-	}
-
-	gitProvider := h.GitProviderFactory(gitproviderv2.NewConfigFromGitServerAndSecret(gitServer, secret))
-
-	repoGitUrl := util.GetProjectGitUrl(gitServer, secret, codebase.Spec.GetProjectID())
+	access := gitaccess.NewResolver(h.Client, h.GitProviderFactory).Resolve(gitServer)
+	gitProvider := access.Git()
+	repoGitUrl := access.RepositoryURL(codebase.Spec.GetProjectID())
 
 	// An empty FromCommit means the branch starts from the tip of the default branch.
 	fromRef := branch.Spec.FromCommit

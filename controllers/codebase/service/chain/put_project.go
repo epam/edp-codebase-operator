@@ -69,7 +69,7 @@ func (h *PutProject) ServeRequest(ctx context.Context, codebase *codebaseApi.Cod
 		return fmt.Errorf("failed to update codebase %s status: %w", codebase.Name, err)
 	}
 
-	repoContext, err := GetGitRepositoryContext(ctx, h.k8sClient, codebase)
+	repoContext, err := GetGitRepositoryContext(ctx, h.k8sClient, codebase, h.gitProviderFactory)
 	if err != nil {
 		return h.handleError(codebase, err, "failed to get git repository context")
 	}
@@ -145,12 +145,12 @@ func (h *PutProject) createProject(
 	repoContext *GitRepositoryContext,
 ) error {
 	if repoContext.GitServer.Spec.GitProvider == codebaseApi.GitProviderGerrit {
-		err := h.createGerritProject(ctx, repoContext.GitServer, repoContext.PrivateSSHKey, codebase.Spec.GetProjectID())
+		err := h.createGerritProject(ctx, repoContext, codebase.Spec.GetProjectID())
 		if err != nil {
 			return fmt.Errorf("failed to create project in Gerrit for codebase %s: %w", codebase.Name, err)
 		}
 	} else {
-		if err := h.createGitThirdPartyProject(ctx, repoContext.GitServer, repoContext.Token, codebase); err != nil {
+		if err := h.createGitThirdPartyProject(ctx, repoContext, codebase); err != nil {
 			return err
 		}
 	}
@@ -190,12 +190,7 @@ func (h *PutProject) createProject(
 		return err
 	}
 
-	err = h.setDefaultBranch(ctx, repoContext.GitServer, codebase, repoContext.Token, repoContext.PrivateSSHKey)
-	if err != nil {
-		return err
-	}
-
-	return nil
+	return h.setDefaultBranch(ctx, repoContext, codebase)
 }
 
 // remoteDefaultBranchAbsent reports whether the codebase default branch does
@@ -208,16 +203,7 @@ func (h *PutProject) remoteDefaultBranchAbsent(
 	codebase *codebaseApi.Codebase,
 	repoContext *GitRepositoryContext,
 ) (bool, error) {
-	gitProvider := h.gitProviderFactory(
-		gitproviderv2.NewConfigFromGitServerAndSecret(
-			repoContext.GitServer,
-			repoContext.GitServerSecret,
-		),
-	)
-
-	repoURL := util.GetProjectGitUrl(repoContext.GitServer, repoContext.GitServerSecret, codebase.Spec.GetProjectID())
-
-	_, err := gitProvider.ResolveRemoteReference(ctx, repoURL, codebase.Spec.DefaultBranch)
+	_, err := repoContext.Access.Git().ResolveRemoteReference(ctx, repoContext.RepoGitUrl, codebase.Spec.DefaultBranch)
 	if err == nil {
 		return false, nil
 	}
@@ -260,13 +246,7 @@ func (h *PutProject) adoptPushedProject(
 
 	log.Info("Interrupted push landed on the remote, adopting it")
 
-	if err = h.setDefaultBranch(
-		ctx,
-		repoContext.GitServer,
-		codebase,
-		repoContext.Token,
-		repoContext.PrivateSSHKey,
-	); err != nil {
+	if err = h.setDefaultBranch(ctx, repoContext, codebase); err != nil {
 		return false, err
 	}
 
@@ -317,17 +297,12 @@ func (h *PutProject) pushProject(ctx context.Context, projectName string, repoCo
 	log.Info("Start pushing project")
 	log.Info("Start adding remote link")
 
-	gitProvider := h.gitProviderFactory(
-		gitproviderv2.NewConfigFromGitServerAndSecret(
-			repoContext.GitServer,
-			repoContext.GitServerSecret,
-		),
-	)
+	gitProvider := repoContext.Access.Git()
 
 	if err := gitProvider.AddRemoteLink(
 		ctx,
 		repoContext.WorkDir,
-		util.GetProjectGitUrl(repoContext.GitServer, repoContext.GitServerSecret, projectName),
+		repoContext.Access.RepositoryURL(projectName),
 	); err != nil {
 		return fmt.Errorf("failed to add remote link: %w", err)
 	}
@@ -350,19 +325,23 @@ func (h *PutProject) pushProject(ctx context.Context, projectName string, repoCo
 
 func (h *PutProject) createGerritProject(
 	ctx context.Context,
-	gitServer *codebaseApi.GitServer,
-	privateSSHKey,
+	repoContext *GitRepositoryContext,
 	projectName string,
 ) error {
 	log := ctrl.LoggerFrom(ctx)
 
 	log.Info("Start creating project in Gerrit")
 
+	creds, err := repoContext.Access.Credentials(ctx)
+	if err != nil {
+		return err
+	}
+
 	projectExist, err := h.gerritClient.CheckProjectExist(
-		gitServer.Spec.SshPort,
-		privateSSHKey,
-		gitServer.Spec.GitHost,
-		gitServer.Spec.GitUser,
+		creds.SSH.Port,
+		creds.SSH.Key,
+		creds.SSH.Host,
+		creds.SSH.User,
 		projectName,
 		log,
 	)
@@ -375,11 +354,16 @@ func (h *PutProject) createGerritProject(
 		return nil
 	}
 
+	creds, err = repoContext.Access.Credentials(ctx)
+	if err != nil {
+		return err
+	}
+
 	err = h.gerritClient.CreateProject(
-		gitServer.Spec.SshPort,
-		privateSSHKey,
-		gitServer.Spec.GitHost,
-		gitServer.Spec.GitUser,
+		creds.SSH.Port,
+		creds.SSH.Key,
+		creds.SSH.Host,
+		creds.SSH.User,
 		projectName,
 		log,
 	)
@@ -404,12 +388,7 @@ func (h *PutProject) checkoutBranch(
 		codebase.Spec.BranchToCopyInDefaultBranch,
 	)
 
-	gitProvider := h.gitProviderFactory(
-		gitproviderv2.NewConfigFromGitServerAndSecret(
-			repoContext.GitServer,
-			repoContext.GitServerSecret,
-		),
-	)
+	gitProvider := repoContext.Access.Git()
 
 	if codebase.Spec.BranchToCopyInDefaultBranch != "" &&
 		codebase.Spec.DefaultBranch != codebase.Spec.BranchToCopyInDefaultBranch {
@@ -479,17 +458,17 @@ func (h *PutProject) checkoutBranch(
 
 func (h *PutProject) createGitThirdPartyProject(
 	ctx context.Context,
-	gitServer *codebaseApi.GitServer,
-	gitProviderToken string,
+	repoContext *GitRepositoryContext,
 	codebase *codebaseApi.Codebase,
 ) error {
+	gitServer := repoContext.GitServer
 	log := ctrl.LoggerFrom(ctx).WithValues("gitProvider", gitServer.Spec.GitProvider)
 
 	log.Info("Start creating project in git provider")
 
-	gitProvider, err := h.gitApiProjectProvider(gitServer, gitProviderToken)
+	gitProvider, creds, err := newAPIClient(ctx, gitServer, repoContext.Access, h.gitApiProjectProvider)
 	if err != nil {
-		return fmt.Errorf("failed to create git provider: %w", err)
+		return err
 	}
 
 	projectName := codebase.Spec.GetProjectID()
@@ -497,7 +476,7 @@ func (h *PutProject) createGitThirdPartyProject(
 	projectExists, err := gitProvider.ProjectExists(
 		ctx,
 		gitprovider.GetGitProviderAPIURL(gitServer),
-		gitProviderToken,
+		creds.Token,
 		projectName,
 	)
 	if err != nil {
@@ -510,10 +489,15 @@ func (h *PutProject) createGitThirdPartyProject(
 		return nil
 	}
 
+	gitProvider, creds, err = newAPIClient(ctx, gitServer, repoContext.Access, h.gitApiProjectProvider)
+	if err != nil {
+		return err
+	}
+
 	if err = gitProvider.CreateProject(
 		ctx,
 		gitprovider.GetGitProviderAPIURL(gitServer),
-		gitProviderToken,
+		creds.Token,
 		projectName,
 		gitprovider.RepositorySettings{
 			IsPrivate: codebase.Spec.Private,
@@ -529,11 +513,10 @@ func (h *PutProject) createGitThirdPartyProject(
 
 func (h *PutProject) setDefaultBranch(
 	ctx context.Context,
-	gitServer *codebaseApi.GitServer,
+	repoContext *GitRepositoryContext,
 	codebase *codebaseApi.Codebase,
-	gitProviderToken,
-	privateSSHKey string,
 ) error {
+	gitServer := repoContext.GitServer
 	log := ctrl.LoggerFrom(ctx).WithValues("gitProvider", gitServer.Spec.GitProvider)
 
 	log.Info("Start setting default branch", "defaultBranch", codebase.Spec.DefaultBranch)
@@ -541,11 +524,16 @@ func (h *PutProject) setDefaultBranch(
 	if gitServer.Spec.GitProvider == codebaseApi.GitProviderGerrit {
 		log.Info("Set HEAD to default branch in Gerrit")
 
-		err := h.gerritClient.SetHeadToBranch(
-			gitServer.Spec.SshPort,
-			privateSSHKey,
-			gitServer.Spec.GitHost,
-			gitServer.Spec.GitUser,
+		creds, err := repoContext.Access.Credentials(ctx)
+		if err != nil {
+			return err
+		}
+
+		err = h.gerritClient.SetHeadToBranch(
+			creds.SSH.Port,
+			creds.SSH.Key,
+			creds.SSH.Host,
+			creds.SSH.User,
 			codebase.Spec.GetProjectID(),
 			codebase.Spec.DefaultBranch,
 			log,
@@ -566,15 +554,15 @@ func (h *PutProject) setDefaultBranch(
 
 	log.Info("Set default branch in git provider")
 
-	gitProvider, err := h.gitApiProjectProvider(gitServer, gitProviderToken)
+	gitProvider, creds, err := newAPIClient(ctx, gitServer, repoContext.Access, h.gitApiProjectProvider)
 	if err != nil {
-		return fmt.Errorf("failed to create git provider: %w", err)
+		return err
 	}
 
 	if err = gitProvider.SetDefaultBranch(
 		ctx,
 		gitprovider.GetGitProviderAPIURL(gitServer),
-		gitProviderToken,
+		creds.Token,
 		codebase.Spec.GetProjectID(),
 		codebase.Spec.DefaultBranch,
 	); err != nil {

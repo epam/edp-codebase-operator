@@ -5,23 +5,15 @@ import (
 
 	"github.com/go-logr/logr"
 	"golang.org/x/crypto/ssh"
-	corev1 "k8s.io/api/core/v1"
 
 	"github.com/epam/edp-codebase-operator/v2/pkg/gerrit"
-	"github.com/epam/edp-codebase-operator/v2/pkg/model"
+	"github.com/epam/edp-codebase-operator/v2/pkg/gitaccess"
 	"github.com/epam/edp-codebase-operator/v2/pkg/sshhostkey"
 	"github.com/epam/edp-codebase-operator/v2/pkg/util"
 )
 
-type gitSshData struct {
-	Host string
-	User string
-	Key  string
-	Port int32
-}
-
 // checkGitServerConnection checks connection to Git server. If connection is not established, returns error.
-func checkGitServerConnection(data gitSshData, log logr.Logger) error {
+func checkGitServerConnection(data gitaccess.SSH, log logr.Logger) error {
 	log.Info("Start executing IsGitServerAccessible method to check connection to server", "host", data.Host)
 
 	sshClient, err := sshInitFromSecret(data, log)
@@ -49,16 +41,7 @@ func checkGitServerConnection(data gitSshData, log logr.Logger) error {
 	return nil
 }
 
-func extractSshData(gitServer *model.GitServer, secret *corev1.Secret) gitSshData {
-	return gitSshData{
-		Host: util.SSHHost(gitServer.GitProvider, gitServer.GitHost),
-		User: gitServer.GitUser,
-		Key:  string(secret.Data[util.PrivateSShKeyName]),
-		Port: gitServer.SshPort,
-	}
-}
-
-func sshInitFromSecret(data gitSshData, logger logr.Logger) (*gerrit.SSHClient, error) {
+func sshInitFromSecret(data gitaccess.SSH, logger logr.Logger) (*gerrit.SSHClient, error) {
 	sshAuth, err := publicKey(data.Key)
 	if err != nil {
 		return nil, err

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	corev1 "k8s.io/api/core/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -13,12 +12,8 @@ import (
 	"github.com/epam/edp-codebase-operator/v2/pkg/codebasebranch"
 	"github.com/epam/edp-codebase-operator/v2/pkg/deploymentusage"
 	gitproviderv2 "github.com/epam/edp-codebase-operator/v2/pkg/git"
-	"github.com/epam/edp-codebase-operator/v2/pkg/util"
+	"github.com/epam/edp-codebase-operator/v2/pkg/gitaccess"
 )
-
-// GitClientFactory is the injection seam for tests;
-// production wiring uses gitproviderv2.DefaultGitProviderFactory.
-type GitClientFactory func(gitServer *codebaseApi.GitServer, secret *corev1.Secret) gitproviderv2.Git
 
 // Checker periodically verifies that every CodebaseBranch still has a corresponding
 // branch in the real git repository and applies the configured cleanup strategy.
@@ -29,7 +24,7 @@ type Checker struct {
 	client           client.Client
 	namespace        string
 	interval         time.Duration
-	gitClientFactory GitClientFactory
+	gitClientFactory gitproviderv2.GitProviderFactory
 	markAction       StaleBranchAction
 	cleanupAction    StaleBranchAction
 }
@@ -38,7 +33,7 @@ func NewChecker(
 	k8sClient client.Client,
 	namespace string,
 	interval time.Duration,
-	gitClientFactory GitClientFactory,
+	gitClientFactory gitproviderv2.GitProviderFactory,
 	markAction StaleBranchAction,
 	cleanupAction StaleBranchAction,
 ) *Checker {
@@ -136,13 +131,6 @@ func (c *Checker) checkCodebaseBranches(
 		return fmt.Errorf("failed to get git server %s: %w", codebase.Spec.GitServer, err)
 	}
 
-	secret := &corev1.Secret{}
-	if err := c.client.Get(
-		ctx, client.ObjectKey{Namespace: c.namespace, Name: gitServer.Spec.NameSshKeySecret}, secret,
-	); err != nil {
-		return fmt.Errorf("failed to get secret %s: %w", gitServer.Spec.NameSshKeySecret, err)
-	}
-
 	autoCleanup := codebase.Annotations[codebaseApi.BranchCleanupStrategyAnnotation] ==
 		codebaseApi.BranchCleanupStrategyAuto
 
@@ -151,11 +139,12 @@ func (c *Checker) checkCodebaseBranches(
 		action = c.cleanupAction
 	}
 
-	repoURL := util.GetProjectGitUrl(gitServer, secret, codebase.Spec.GetProjectID())
+	access := gitaccess.NewResolver(c.client, c.gitClientFactory).Resolve(gitServer)
+	repoURL := access.RepositoryURL(codebase.Spec.GetProjectID())
 
 	// A failed listing means the repository state is unknown; branches are marked stale
 	// only on a successful listing that lacks them, never on connectivity/auth errors.
-	remoteBranches, err := c.gitClientFactory(gitServer, secret).ListRemoteBranches(ctx, repoURL)
+	remoteBranches, err := access.Git().ListRemoteBranches(ctx, repoURL)
 	if err != nil {
 		return fmt.Errorf("failed to list remote branches for %s, skipping staleness check: %w", repoURL, err)
 	}

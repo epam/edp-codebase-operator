@@ -1362,17 +1362,15 @@ Not used with secretRef.<br/>
         <td>string</td>
         <td>
           NameSshKeySecret is the name of the Kubernetes secret containing Git repository credentials.
+Git operations use SSH only, with the user from gitUser.
 Exactly one of secretRef and nameSshKeySecret must be set.
 Required keys:
-  - token: Git provider access token (required)
-Optional keys:
-  - id_rsa: SSH private key for Git operations over SSH
+  - token: Git provider access token, used as the API token
+  - id_rsa: SSH private key for Git operations
   - secretString: Webhook secret for validating webhook requests
-  - username: Git user for HTTPS
 For Gerrit provider, only id_rsa key is required and used.
-When id_rsa is present the operator connects over SSH and verifies the server's
-host key against the operator's ssh-known-hosts ConfigMap; hosts other than
-github.com, gitlab.com, bitbucket.org and ssh.bitbucket.org must be added there first.<br/>
+The operator verifies the server's host key against its ssh-known-hosts ConfigMap;
+hosts other than github.com, gitlab.com, bitbucket.org and ssh.bitbucket.org must be added there first.<br/>
         </td>
         <td>false</td>
       </tr><tr>
@@ -1401,7 +1399,8 @@ Required keys:
         <td>integer</td>
         <td>
           SshPort is the SSH port of the git server.
-Not used with secretRef.<br/>
+Not used with secretRef.
+Default with nameSshKeySecret for gitlab and bitbucket: 22.<br/>
           <br/>
             <i>Format</i>: int32<br/>
         </td>

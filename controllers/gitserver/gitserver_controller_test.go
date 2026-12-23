@@ -115,7 +115,7 @@ func TestReconcileGitServer_Reconcile_ShouldFailToGetSecret(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Error(t, loggerSink.LastError())
-	assert.Contains(t, loggerSink.LastError().Error(), "failed to get secret ssh-secret")
+	assert.Contains(t, loggerSink.LastError().Error(), "failed to get GitServer secret ssh-secret")
 }
 
 func TestReconcileGitServer_UpdateStatus_ShouldPassWithSuccess(t *testing.T) {
@@ -392,6 +392,63 @@ func TestReconcileGitServer_EmptySSHKey(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, gotGitServer.Status.Connected)
 	assert.True(t, gotGitServer.Status.IsSuccess())
+}
+
+func TestReconcileGitServer_SecretRefWithoutSSHFields(t *testing.T) {
+	scheme := runtime.NewScheme()
+	require.NoError(t, corev1.AddToScheme(scheme))
+	require.NoError(t, codebaseApi.AddToScheme(scheme))
+
+	gs := &codebaseApi.GitServer{
+		ObjectMeta: metaV1.ObjectMeta{
+			Name:      "gitlab",
+			Namespace: "namespace",
+		},
+		Spec: codebaseApi.GitServerSpec{
+			GitHost:     "gitlab.example.com",
+			GitProvider: codebaseApi.GitProviderGitlab,
+			HttpsPort:   443,
+			SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-secret"},
+			WebhookUrl:  "https://test-webhook-url",
+		},
+	}
+
+	// id_rsa is not a valid key: an SSH connection check would fail the GitServer.
+	secret := &corev1.Secret{
+		ObjectMeta: metaV1.ObjectMeta{
+			Name:      "gitlab-secret",
+			Namespace: gs.Namespace,
+		},
+		Data: map[string][]byte{
+			util.GitServerSecretTokenField:    []byte("tkn"),
+			util.GitServerSecretUserNameField: []byte("bot"),
+			util.PrivateSShKeyName:            []byte("not-a-key"),
+		},
+	}
+
+	fakeCl := fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithRuntimeObjects(gs, secret).
+		WithStatusSubresource(gs).
+		Build()
+
+	r := ReconcileGitServer{client: fakeCl}
+	req := reconcile.Request{NamespacedName: types.NamespacedName{Name: gs.Name, Namespace: gs.Namespace}}
+
+	_, err := r.Reconcile(ctrl.LoggerInto(context.Background(), platform.NewLoggerMock()), req)
+	require.NoError(t, err)
+
+	gotGitServer := &codebaseApi.GitServer{}
+	require.NoError(t, fakeCl.Get(context.Background(), req.NamespacedName, gotGitServer))
+	assert.True(t, gotGitServer.Status.Connected)
+	assert.True(t, gotGitServer.Status.IsSuccess())
+	assert.Empty(t, gotGitServer.Status.Error)
+
+	gotSecret := &corev1.Secret{}
+	require.NoError(t, fakeCl.Get(context.Background(), types.NamespacedName{
+		Name: secret.Name, Namespace: secret.Namespace,
+	}, gotSecret))
+	assert.Empty(t, gotSecret.OwnerReferences)
 }
 
 func TestReconcileGitServer_EnsureSecretOwnership(t *testing.T) {

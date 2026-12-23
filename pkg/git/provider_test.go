@@ -444,135 +444,14 @@ func TestGitProvider_getAuth(t *testing.T) {
 }
 
 func TestGitProvider_getTokenAuth(t *testing.T) {
-	tests := []struct {
-		name         string
-		gitProvider  string
-		username     string
-		token        string
-		wantUsername string
-		wantPassword string
-	}{
-		{
-			name:         "GitHub token format",
-			gitProvider:  "github",
-			username:     "test-user",
-			token:        "ghp_test_token",
-			wantUsername: "test-user",
-			wantPassword: "ghp_test_token",
-		},
-		{
-			name:         "GitLab token format (oauth2)",
-			gitProvider:  "gitlab",
-			username:     "test-user",
-			token:        "glpat-test-token",
-			wantUsername: "oauth2",
-			wantPassword: "glpat-test-token",
-		},
-		{
-			name:         "Bitbucket token format",
-			gitProvider:  "bitbucket",
-			username:     "test-user",
-			token:        "test-token",
-			wantUsername: "test-user",
-			wantPassword: "test-token",
-		},
-		{
-			name:         "default format (unknown provider)",
-			gitProvider:  "unknown",
-			username:     "test-user",
-			token:        "test-token",
-			wantUsername: "test-user",
-			wantPassword: "test-token",
-		},
-		{
-			name:         "gerrit provider uses default",
-			gitProvider:  "gerrit",
-			username:     "test-user",
-			token:        "test-token",
-			wantUsername: "test-user",
-			wantPassword: "test-token",
-		},
-	}
+	auth := NewGitProvider(Config{Username: "test-user", Token: "test-token"}).getTokenAuth()
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			gp := NewGitProvider(Config{
-				GitProvider: tt.gitProvider,
-				Username:    tt.username,
-				Token:       tt.token,
-			})
-
-			auth := gp.getTokenAuth()
-			require.NotNil(t, auth)
-
-			// Type assert to *githttp.BasicAuth to access Username and Password
-			basicAuth, ok := auth.(*githttp.BasicAuth)
-			require.True(t, ok, "auth should be *githttp.BasicAuth")
-			assert.Equal(t, tt.wantUsername, basicAuth.Username)
-			assert.Equal(t, tt.wantPassword, basicAuth.Password)
-		})
-	}
+	assert.Equal(t, &githttp.BasicAuth{Username: "test-user", Password: "test-token"}, auth)
 }
 
 func TestGitProvider_NewGitProvider(t *testing.T) {
-	tests := []struct {
-		name            string
-		config          Config
-		wantSSHUser     string
-		wantSSHPort     int32
-		wantGitProvider string
-	}{
-		{
-			name: "default SSH user and port",
-			config: Config{
-				GitProvider: "github",
-			},
-			wantSSHUser:     "git",
-			wantSSHPort:     22,
-			wantGitProvider: "github",
-		},
-		{
-			name: "custom SSH user and port",
-			config: Config{
-				GitProvider: "gitlab",
-				SSHUser:     "custom-user",
-				SSHPort:     2222,
-			},
-			wantSSHUser:     "custom-user",
-			wantSSHPort:     2222,
-			wantGitProvider: "gitlab",
-		},
-		{
-			name: "partial custom config (only user)",
-			config: Config{
-				GitProvider: "bitbucket",
-				SSHUser:     "admin",
-			},
-			wantSSHUser:     "admin",
-			wantSSHPort:     22,
-			wantGitProvider: "bitbucket",
-		},
-		{
-			name: "partial custom config (only port)",
-			config: Config{
-				GitProvider: "gerrit",
-				SSHPort:     29418,
-			},
-			wantSSHUser:     "git",
-			wantSSHPort:     29418,
-			wantGitProvider: "gerrit",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			gp := NewGitProvider(tt.config)
-
-			assert.Equal(t, tt.wantSSHUser, gp.config.SSHUser)
-			assert.Equal(t, tt.wantSSHPort, gp.config.SSHPort)
-			assert.Equal(t, tt.wantGitProvider, gp.config.GitProvider)
-		})
-	}
+	assert.Equal(t, "git", NewGitProvider(Config{}).config.SSHUser)
+	assert.Equal(t, "custom-user", NewGitProvider(Config{SSHUser: "custom-user"}).config.SSHUser)
 }
 
 func TestGitProvider_Init(t *testing.T) {

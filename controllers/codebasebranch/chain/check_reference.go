@@ -2,9 +2,9 @@ package chain
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
-	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -12,6 +12,7 @@ import (
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
 	"github.com/epam/edp-codebase-operator/v2/controllers/codebasebranch/chain/handler"
 	gitproviderv2 "github.com/epam/edp-codebase-operator/v2/pkg/git"
+	"github.com/epam/edp-codebase-operator/v2/pkg/gitaccess"
 	"github.com/epam/edp-codebase-operator/v2/pkg/util"
 )
 
@@ -63,24 +64,19 @@ func (c CheckReferenceExists) ServeRequest(ctx context.Context, codebaseBranch *
 		return c.processErr(codebaseBranch, fmt.Errorf("failed to get git server %s: %w", codebase.Spec.GitServer, err))
 	}
 
-	secret := &corev1.Secret{}
-	if err := c.Client.Get(
-		ctx,
-		client.ObjectKey{
-			Namespace: codebaseBranch.Namespace,
-			Name:      gitServer.Spec.NameSshKeySecret,
-		},
-		secret,
-	); err != nil {
-		return c.processErr(codebaseBranch, fmt.Errorf("failed to get secret %s: %w", gitServer.Spec.NameSshKeySecret, err))
+	access := gitaccess.NewResolver(c.Client, c.GitProviderFactory).Resolve(gitServer)
+	repoGitUrl := access.RepositoryURL(codebase.Spec.GetProjectID())
+
+	_, err := access.Git().ResolveRemoteReference(ctx, repoGitUrl, codebaseBranch.Spec.FromCommit)
+	if errors.Is(err, gitproviderv2.ErrReferenceNotFound) {
+		return c.processErr(codebaseBranch, fmt.Errorf("reference %s doesn't exist: %w", codebaseBranch.Spec.FromCommit, err))
 	}
 
-	g := c.GitProviderFactory(gitproviderv2.NewConfigFromGitServerAndSecret(gitServer, secret))
-
-	repoGitUrl := util.GetProjectGitUrl(gitServer, secret, codebase.Spec.GetProjectID())
-
-	if _, err := g.ResolveRemoteReference(ctx, repoGitUrl, codebaseBranch.Spec.FromCommit); err != nil {
-		return c.processErr(codebaseBranch, fmt.Errorf("reference %s doesn't exist: %w", codebaseBranch.Spec.FromCommit, err))
+	if err != nil {
+		return c.processErr(
+			codebaseBranch,
+			fmt.Errorf("failed to check reference %s: %w", codebaseBranch.Spec.FromCommit, err),
+		)
 	}
 
 	return c.next(ctx, codebaseBranch)

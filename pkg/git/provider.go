@@ -15,12 +15,10 @@ import (
 	ssh2 "golang.org/x/crypto/ssh"
 	ctrl "sigs.k8s.io/controller-runtime"
 
-	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
 	"github.com/epam/edp-codebase-operator/v2/pkg/sshhostkey"
 )
 
 const (
-	defaultSSHPort     = 22
 	defaultSSHUser     = "git"
 	defaultCommitName  = "codebase"
 	defaultCommitEmail = "codebase@krci.local"
@@ -56,19 +54,13 @@ func CommitAllowEmpty() CommitOps {
 
 // Config holds the configuration for GitProvider.
 type Config struct {
-	// GitProvider specifies the git provider type.
-	// Valid values: codebaseApi.GitProviderGithub, codebaseApi.GitProviderGitlab, codebaseApi.GitProviderBitbucket
-	// Used to format token authentication correctly
-	GitProvider string
-
 	// SSH authentication fields (optional)
 	SSHKey  string // PEM-encoded private key
 	SSHUser string // SSH username (default: "git")
-	SSHPort int32  // SSH port (default: 22)
 
 	// Token authentication fields (optional)
 	Token    string // Access token for HTTP authentication
-	Username string // Username for token auth (required for Bitbucket)
+	Username string
 }
 
 // GitProvider runs the go-git operations: local ref operations, init, remote link, packless remote operations.
@@ -81,10 +73,6 @@ func NewGitProvider(cfg Config) *GitProvider {
 	// Set defaults
 	if cfg.SSHUser == "" {
 		cfg.SSHUser = defaultSSHUser
-	}
-
-	if cfg.SSHPort == 0 {
-		cfg.SSHPort = defaultSSHPort
 	}
 
 	return &GitProvider{
@@ -139,18 +127,9 @@ func sshTarget(repoURL string) string {
 	return sshhostkey.HostPort(ep.Host, ep.Port)
 }
 
-// tokenUsername is the basic auth user for token auth: oauth2 for GitLab, Username otherwise.
-func (p *GitProvider) tokenUsername() string {
-	if p.config.GitProvider == codebaseApi.GitProviderGitlab {
-		return "oauth2"
-	}
-
-	return p.config.Username
-}
-
 func (p *GitProvider) getTokenAuth() transport.AuthMethod {
 	return &http.BasicAuth{
-		Username: p.tokenUsername(),
+		Username: p.config.Username,
 		Password: p.config.Token,
 	}
 }

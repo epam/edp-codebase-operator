@@ -3,15 +3,15 @@ package chain
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/go-logr/logr"
 	"github.com/go-resty/resty/v2"
-	coreV1 "k8s.io/api/core/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
+	gitproviderv2 "github.com/epam/edp-codebase-operator/v2/pkg/git"
+	"github.com/epam/edp-codebase-operator/v2/pkg/gitaccess"
 	"github.com/epam/edp-codebase-operator/v2/pkg/gitprovider"
 	"github.com/epam/edp-codebase-operator/v2/pkg/util"
 )
@@ -56,20 +56,11 @@ func (s *DeleteWebHook) ServeRequest(ctx context.Context, codebase *codebaseApi.
 		return nil
 	}
 
-	secret, err := s.getGitServerSecret(ctx, gitServer.Spec.NameSshKeySecret, codebase.Namespace)
-	if err != nil {
-		log.Error(err, "Failed to delete webhook: unable to get GitServer secret")
+	access := gitaccess.NewResolver(s.client, gitproviderv2.NewGitProviderFactory).Resolve(gitServer)
 
-		return nil
-	}
-
-	gitProvider, err := gitprovider.NewProvider(
-		gitServer,
-		s.restyClient,
-		string(secret.Data[util.GitServerSecretTokenField]),
-	)
+	gitProvider, creds, err := newAPIClient(ctx, gitServer, access, restyProvider(s.restyClient))
 	if err != nil {
-		log.Error(err, "Failed to delete webhook: unable to create git provider")
+		log.Error(err, "Failed to delete webhook: unable to access the Git provider API")
 
 		return nil
 	}
@@ -80,7 +71,7 @@ func (s *DeleteWebHook) ServeRequest(ctx context.Context, codebase *codebaseApi.
 	err = gitProvider.DeleteWebHook(
 		ctx,
 		gitHost,
-		string(secret.Data[util.GitServerSecretTokenField]),
+		creds.Token,
 		projectID,
 		codebase.Status.GetWebHookRef(),
 	)
@@ -99,17 +90,4 @@ func (s *DeleteWebHook) ServeRequest(ctx context.Context, codebase *codebaseApi.
 	log.Info("Webhook has been deleted successfully")
 
 	return nil
-}
-
-func (s *DeleteWebHook) getGitServerSecret(ctx context.Context, secretName, namespace string) (*coreV1.Secret, error) {
-	secret := &coreV1.Secret{}
-	if err := s.client.Get(ctx, client.ObjectKey{Name: secretName, Namespace: namespace}, secret); err != nil {
-		return nil, fmt.Errorf("failed to get %v secret: %w", secretName, err)
-	}
-
-	if _, ok := secret.Data[util.GitServerSecretTokenField]; !ok {
-		return nil, fmt.Errorf("failed to get field %s from %s secret", util.GitServerSecretTokenField, secretName)
-	}
-
-	return secret, nil
 }

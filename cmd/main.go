@@ -381,7 +381,7 @@ func main() {
 			mgr.GetClient(),
 			ns,
 			interval,
-			gitproviderv2.DefaultGitProviderFactory,
+			gitproviderv2.NewGitProviderFactory,
 			markAction,
 			stalecheck.NewCleanupAction(mgr.GetClient(), staleRecorder, markAction),
 		)
