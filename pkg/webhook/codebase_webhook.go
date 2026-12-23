@@ -3,6 +3,7 @@ package webhook
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/go-logr/logr"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -74,8 +75,7 @@ func (r *CodebaseValidationWebhook) ValidateCreate(
 		return nil, fmt.Errorf("codebase %s is invalid: %w", createdCodebase.Name, err)
 	}
 
-	gitUrlPathToValidate := util.TrimGitFromURL(createdCodebase.Spec.GitUrlPath)
-	if gitUrlPathToValidate == "" {
+	if util.TrimGitFromURL(createdCodebase.Spec.GitUrlPath) == "" {
 		return nil, fmt.Errorf("gitUrlPath %s is invalid", createdCodebase.Spec.GitUrlPath)
 	}
 
@@ -84,19 +84,29 @@ func (r *CodebaseValidationWebhook) ValidateCreate(
 		return nil, fmt.Errorf("failed to list codebases: %w", err)
 	}
 
-	for i := range codeBases.Items {
-		gitUrlPath := codeBases.Items[i].Spec.GitUrlPath
+	newPath := canonicalGitUrlPath(createdCodebase.Spec.GitUrlPath)
 
-		if gitUrlPath == gitUrlPathToValidate {
+	for i := range codeBases.Items {
+		existing := &codeBases.Items[i]
+
+		if strings.EqualFold(canonicalGitUrlPath(existing.Spec.GitUrlPath), newPath) {
 			return nil, fmt.Errorf(
-				"codebase %s with GitUrlPath %s already exists",
-				codeBases.Items[i].Name,
-				gitUrlPath,
+				"codebase %s with GitUrlPath %s already exists on GitServer %s",
+				existing.Name,
+				existing.Spec.GitUrlPath,
+				existing.Spec.GitServer,
 			)
 		}
 	}
 
 	return nil, nil
+}
+
+// canonicalGitUrlPath drops what does not change the repository a Git URL path names.
+func canonicalGitUrlPath(gitUrlPath string) string {
+	segments := strings.FieldsFunc(gitUrlPath, func(r rune) bool { return r == '/' })
+
+	return strings.Trim(util.TrimGitFromURL(strings.Join(segments, "/")), "/")
 }
 
 // ValidateUpdate is a webhook for validating the updating of the Codebase CR.
