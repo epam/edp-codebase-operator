@@ -569,3 +569,152 @@ func TestCodebaseValidationWebhook_ValidateDelete(t *testing.T) {
 		})
 	}
 }
+
+func TestCodebaseValidationWebhook_ValidateCreate_DuplicateGitUrlPath(t *testing.T) {
+	t.Parallel()
+
+	scheme := runtime.NewScheme()
+	require.NoError(t, codebaseApi.AddToScheme(scheme))
+
+	tests := []struct {
+		name         string
+		existingPath string
+		newGitServer string
+		newPath      string
+		wantErr      string
+	}{
+		{
+			name:         "same path",
+			existingPath: "/owner/repo",
+			newGitServer: "github",
+			newPath:      "/owner/repo",
+			wantErr:      "codebase existing with GitUrlPath /owner/repo already exists on GitServer github",
+		},
+		{
+			name:         "case",
+			existingPath: "/Owner/Repo",
+			newGitServer: "github",
+			newPath:      "/owner/repo",
+			wantErr:      "codebase existing with GitUrlPath /Owner/Repo already exists on GitServer github",
+		},
+		{
+			name:         "case on another GitServer",
+			existingPath: "/Owner/Repo",
+			newGitServer: "gitlab",
+			newPath:      "/owner/repo",
+			wantErr:      "codebase existing with GitUrlPath /Owner/Repo already exists on GitServer github",
+		},
+		{
+			name:         "leading slash",
+			existingPath: "owner/repo",
+			newGitServer: "github",
+			newPath:      "/owner/repo",
+			wantErr:      "codebase existing with GitUrlPath owner/repo already exists on GitServer github",
+		},
+		{
+			name:         "trailing slash",
+			existingPath: "/owner/repo/",
+			newGitServer: "github",
+			newPath:      "/owner/repo",
+			wantErr:      "codebase existing with GitUrlPath /owner/repo/ already exists on GitServer github",
+		},
+		{
+			name:         "repeated slashes",
+			existingPath: "/owner/repo",
+			newGitServer: "github",
+			newPath:      "//owner///repo",
+			wantErr:      "codebase existing with GitUrlPath /owner/repo already exists on GitServer github",
+		},
+		{
+			name:         ".git suffix",
+			existingPath: "/owner/repo.git",
+			newGitServer: "github",
+			newPath:      "/owner/repo",
+			wantErr:      "codebase existing with GitUrlPath /owner/repo.git already exists on GitServer github",
+		},
+		{
+			name:         "all forms combined",
+			existingPath: "/Owner//Repo",
+			newGitServer: "github",
+			newPath:      "owner/repo.git/",
+			wantErr:      "codebase existing with GitUrlPath /Owner//Repo already exists on GitServer github",
+		},
+		{
+			name:         "another repository",
+			existingPath: "/owner/repo",
+			newGitServer: "github",
+			newPath:      "/owner/repo-2",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			k8sClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(&codebaseApi.Codebase{
+				ObjectMeta: metaV1.ObjectMeta{Name: "existing", Namespace: "default"},
+				Spec:       codebaseApi.CodebaseSpec{GitServer: "github", GitUrlPath: tt.existingPath},
+			}).Build()
+
+			ctx := admission.NewContextWithRequest(context.Background(), admission.Request{
+				AdmissionRequest: v1.AdmissionRequest{Name: "new", Namespace: "default"},
+			})
+
+			_, err := NewCodebaseValidationWebhook(k8sClient, logr.Discard()).ValidateCreate(ctx, &codebaseApi.Codebase{
+				ObjectMeta: metaV1.ObjectMeta{Name: "new", Namespace: "default"},
+				Spec: codebaseApi.CodebaseSpec{
+					GitServer:  tt.newGitServer,
+					GitUrlPath: tt.newPath,
+					Strategy:   codebaseApi.Import,
+					Lang:       "java",
+					Versioning: codebaseApi.Versioning{Type: codebaseApi.VersioningTypDefault},
+				},
+			})
+
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+
+				return
+			}
+
+			require.EqualError(t, err, tt.wantErr)
+		})
+	}
+}
+
+func TestCodebaseValidationWebhook_ValidateUpdate_DuplicateGitUrlPath(t *testing.T) {
+	t.Parallel()
+
+	scheme := runtime.NewScheme()
+	require.NoError(t, codebaseApi.AddToScheme(scheme))
+
+	makeCodebase := func(name, gitUrlPath string) *codebaseApi.Codebase {
+		return &codebaseApi.Codebase{
+			ObjectMeta: metaV1.ObjectMeta{Name: name, Namespace: "default"},
+			Spec: codebaseApi.CodebaseSpec{
+				GitServer:  "git",
+				GitUrlPath: gitUrlPath,
+				Strategy:   codebaseApi.Import,
+				Lang:       "java",
+				Versioning: codebaseApi.Versioning{Type: codebaseApi.VersioningTypDefault},
+			},
+		}
+	}
+
+	k8sClient := fake.NewClientBuilder().WithScheme(scheme).WithObjects(
+		makeCodebase("first", "/Owner/Repo"),
+		makeCodebase("second", "/owner/repo"),
+	).Build()
+
+	ctx := admission.NewContextWithRequest(context.Background(), admission.Request{
+		AdmissionRequest: v1.AdmissionRequest{Name: "second", Namespace: "default"},
+	})
+
+	_, err := NewCodebaseValidationWebhook(k8sClient, logr.Discard()).ValidateUpdate(
+		ctx,
+		makeCodebase("second", "/owner/repo"),
+		makeCodebase("second", "/owner/repo"),
+	)
+
+	require.NoError(t, err)
+}
