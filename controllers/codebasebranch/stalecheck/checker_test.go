@@ -93,7 +93,7 @@ func newChecker(
 ) *Checker {
 	t.Helper()
 
-	factory := func(_ *codebaseApi.GitServer, _ *corev1.Secret) gitproviderv2.Git {
+	factory := func(gitproviderv2.Config) gitproviderv2.Git {
 		return gitClient
 	}
 
@@ -419,4 +419,93 @@ func TestChecker_SkipsSweepWhenUsageCannotBeResolved(t *testing.T) {
 	untouched := getBranch(t, k8sClient, "app-feature")
 	assert.Empty(t, untouched.Status.Conditions)
 	assert.NotContains(t, untouched.Labels, codebaseApi.StaleLabel)
+}
+
+func TestChecker_GitServerMode(t *testing.T) {
+	tests := []struct {
+		name       string
+		spec       codebaseApi.GitServerSpec
+		wantURL    string
+		wantConfig gitproviderv2.Config
+	}{
+		{
+			name: "secretRef: HTTPS with the secret username and token, id_rsa ignored",
+			spec: codebaseApi.GitServerSpec{
+				GitHost:     "gitlab.example.com",
+				GitProvider: codebaseApi.GitProviderGitlab,
+				HttpsPort:   443,
+				SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-secret"},
+			},
+			wantURL: "https://gitlab.example.com/owner/app.git",
+			wantConfig: gitproviderv2.Config{
+				Token:    "tkn",
+				Username: "bot",
+			},
+		},
+		{
+			name: "nameSshKeySecret: SSH with gitUser, port 22 without sshPort",
+			spec: codebaseApi.GitServerSpec{
+				GitHost:          "gitlab.example.com",
+				GitProvider:      codebaseApi.GitProviderGitlab,
+				GitUser:          "git",
+				HttpsPort:        443,
+				NameSshKeySecret: "gitlab-secret",
+			},
+			wantURL: "git@gitlab.example.com:owner/app.git",
+			wantConfig: gitproviderv2.Config{
+				SSHKey:  "ssh-key",
+				SSHUser: "git",
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			codebase := newCodebase()
+
+			gitServer := &codebaseApi.GitServer{
+				ObjectMeta: metav1.ObjectMeta{Name: codebase.Spec.GitServer, Namespace: testNamespace},
+				Spec:       tt.spec,
+			}
+			secret := &corev1.Secret{
+				ObjectMeta: metav1.ObjectMeta{Name: "gitlab-secret", Namespace: testNamespace},
+				Data: map[string][]byte{
+					"token":        []byte("tkn"),
+					"username":     []byte("bot"),
+					"secretString": []byte("hook-secret"),
+					"id_rsa":       []byte("ssh-key"),
+				},
+			}
+
+			k8sClient := fake.NewClientBuilder().
+				WithScheme(newScheme(t)).
+				WithObjects(
+					codebase,
+					gitServer,
+					secret,
+					newBranch("app-feature", "feature", codebaseApi.CodebaseBranchGitStatusBranchCreated),
+				).
+				WithStatusSubresource(&codebaseApi.CodebaseBranch{}).
+				Build()
+
+			gitClient := gitmocks.NewMockGit(t)
+			gitClient.EXPECT().ListRemoteBranches(mock.Anything, tt.wantURL).Return([]string{"main"}, nil)
+
+			var configs []gitproviderv2.Config
+
+			factory := func(cfg gitproviderv2.Config) gitproviderv2.Git {
+				configs = append(configs, cfg)
+
+				return gitClient
+			}
+
+			recorder := record.NewFakeRecorder(10)
+			mark := NewMarkAction(k8sClient, recorder)
+			checker := NewChecker(k8sClient, testNamespace, 0, factory, mark, NewCleanupAction(k8sClient, recorder, mark))
+
+			checker.sweep(context.Background())
+
+			assert.Equal(t, []gitproviderv2.Config{tt.wantConfig}, configs)
+		})
+	}
 }

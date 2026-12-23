@@ -318,9 +318,9 @@ func TestPrepareGitRepository(t *testing.T) {
 			wantErr: require.NoError,
 			want: func(t *testing.T, gitCtx *GitRepositoryContext) {
 				require.NotNil(t, gitCtx)
-				assert.Equal(t, "test-ssh-key", gitCtx.PrivateSSHKey)
 				assert.Equal(t, gitServer.Name, gitCtx.GitServer.Name)
-				assert.Equal(t, secret.Name, gitCtx.GitServerSecret.Name)
+				assert.Equal(t, secret.Name, gitCtx.Access.SecretName())
+				assert.Equal(t, "git@github.com:"+fakeName+".git", gitCtx.RepoGitUrl)
 				assert.NotEmpty(t, gitCtx.WorkDir)
 			},
 		},

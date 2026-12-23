@@ -701,7 +701,7 @@ func (p *CLIGitProvider) secrets() []string {
 	}
 
 	if p.config.Token != "" {
-		secrets = append(secrets, p.config.Token, basicAuth(p.tokenUsername(), p.config.Token))
+		secrets = append(secrets, p.config.Token, basicAuth(p.config.Username, p.config.Token))
 	}
 
 	return secrets
@@ -801,7 +801,7 @@ func (p *CLIGitProvider) buildEnv(remoteURL string) (env []string, cleanup func(
 
 	if scope := httpScope(remoteURL); p.config.Token != "" && scope != "" {
 		extra = append(extra, gitConfig{
-			"http." + scope + ".extraHeader", "Authorization: Basic " + basicAuth(p.tokenUsername(), p.config.Token),
+			"http." + scope + ".extraHeader", "Authorization: Basic " + basicAuth(p.config.Username, p.config.Token),
 		})
 	}
 

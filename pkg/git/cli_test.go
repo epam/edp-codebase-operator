@@ -18,10 +18,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
-
-	corev1 "k8s.io/api/core/v1"
-
-	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
 )
 
 func envMap(env []string) map[string]string {
@@ -96,38 +92,18 @@ func TestCLIGitProvider_buildEnv_SSH(t *testing.T) {
 func TestCLIGitProvider_buildEnv_Token(t *testing.T) {
 	setCADefaults(t, nil, nil)
 
-	tests := []struct {
-		name     string
-		cfg      Config
-		wantAuth string
-	}{
-		{
-			name:     "github",
-			cfg:      Config{GitProvider: codebaseApi.GitProviderGithub, Username: "u", Token: "s3cret"},
-			wantAuth: "u:s3cret",
-		},
-		{
-			name:     "gitlab",
-			cfg:      Config{GitProvider: codebaseApi.GitProviderGitlab, Username: "u", Token: "s3cret"},
-			wantAuth: "oauth2:s3cret",
-		},
-	}
+	env, cleanup, err := NewCLIGitProvider(Config{Username: "u", Token: "s3cret"}).
+		buildEnv("https://git.example.com:8443/org/repo.git")
+	require.NoError(t, err)
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			env, cleanup, err := NewCLIGitProvider(tt.cfg).buildEnv("https://git.example.com:8443/org/repo.git")
-			require.NoError(t, err)
+	defer cleanup()
 
-			defer cleanup()
+	cfg := gitConfigMap(t, env)
 
-			cfg := gitConfigMap(t, env)
-
-			assert.Equal(t, "Authorization: Basic "+basicAuth(strings.Split(tt.wantAuth, ":")[0], "s3cret"),
-				cfg["http.https://git.example.com:8443/.extraHeader"])
-			assert.NotContains(t, cfg, "http.extraHeader", "token must be scoped to the remote host")
-			assert.NotContains(t, envMap(env), "GIT_SSH_COMMAND")
-		})
-	}
+	assert.Equal(t, "Authorization: Basic "+basicAuth("u", "s3cret"),
+		cfg["http.https://git.example.com:8443/.extraHeader"])
+	assert.NotContains(t, cfg, "http.extraHeader", "token must be scoped to the remote host")
+	assert.NotContains(t, envMap(env), "GIT_SSH_COMMAND")
 }
 
 func TestCLIGitProvider_buildEnv_Anonymous(t *testing.T) {
@@ -197,7 +173,6 @@ func TestCLIError_HostKey(t *testing.T) {
 
 func TestProviderFactories_ReturnCLIProvider(t *testing.T) {
 	assert.IsType(t, &CLIGitProvider{}, NewGitProviderFactory(Config{}))
-	assert.IsType(t, &CLIGitProvider{}, DefaultGitProviderFactory(&codebaseApi.GitServer{}, &corev1.Secret{}))
 }
 
 func gitRun(t *testing.T, args ...string) string {

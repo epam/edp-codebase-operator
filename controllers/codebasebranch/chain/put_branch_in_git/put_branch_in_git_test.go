@@ -459,7 +459,7 @@ func TestPutBranchInGit_SecretShouldNotBeFound(t *testing.T) {
 	}.ServeRequest(ctrl.LoggerInto(context.Background(), logr.Discard()), cb)
 
 	assert.Error(t, err)
-	assert.Contains(t, err.Error(), fmt.Sprintf("failed to get %s secret", fakeName))
+	assert.Contains(t, err.Error(), fmt.Sprintf("failed to get GitServer secret %s", fakeName))
 }
 
 func TestPutBranchInGit_SkipAlreadyCreated(t *testing.T) {
@@ -486,4 +486,107 @@ func TestPutBranchInGit_SkipAlreadyCreated(t *testing.T) {
 	}.ServeRequest(ctrl.LoggerInto(context.Background(), logr.Discard()), codeBaseBranch)
 
 	require.NoError(t, err)
+}
+
+func TestPutBranchInGit_GitServerMode(t *testing.T) {
+	tests := []struct {
+		name       string
+		spec       codebaseApi.GitServerSpec
+		wantURL    string
+		wantConfig gitproviderv2.Config
+	}{
+		{
+			name: "secretRef: HTTPS with the secret username and token, id_rsa ignored",
+			spec: codebaseApi.GitServerSpec{
+				GitProvider: codebaseApi.GitProviderGitlab,
+				GitHost:     "gitlab.example.com",
+				HttpsPort:   443,
+				SecretRef:   &codebaseApi.GitServerSecretRef{Name: "secret"},
+			},
+			wantURL: "https://gitlab.example.com/group/test-app.git",
+			wantConfig: gitproviderv2.Config{
+				Token:    "tkn",
+				Username: "bot",
+			},
+		},
+		{
+			name: "nameSshKeySecret: SSH with gitUser, port 22 without sshPort",
+			spec: codebaseApi.GitServerSpec{
+				GitProvider:      codebaseApi.GitProviderGitlab,
+				GitHost:          "gitlab.example.com",
+				GitUser:          "git",
+				HttpsPort:        443,
+				NameSshKeySecret: "secret",
+			},
+			wantURL: "git@gitlab.example.com:group/test-app.git",
+			wantConfig: gitproviderv2.Config{
+				SSHKey:  "ssh-key",
+				SSHUser: "git",
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := &codebaseApi.Codebase{
+				ObjectMeta: metav1.ObjectMeta{Name: "test-app", Namespace: "default"},
+				Spec: codebaseApi.CodebaseSpec{
+					GitServer:     "gitserver",
+					GitUrlPath:    "/group/test-app",
+					DefaultBranch: "main",
+				},
+				Status: codebaseApi.CodebaseStatus{Available: true},
+			}
+			gs := &codebaseApi.GitServer{
+				ObjectMeta: metav1.ObjectMeta{Name: "gitserver", Namespace: "default"},
+				Spec:       tt.spec,
+			}
+			s := &coreV1.Secret{
+				ObjectMeta: metav1.ObjectMeta{Name: "secret", Namespace: "default"},
+				Data: map[string][]byte{
+					util.GitServerSecretTokenField:         []byte("tkn"),
+					util.GitServerSecretUserNameField:      []byte("bot"),
+					util.GitServerSecretWebhookSecretField: []byte("hook-secret"),
+					util.PrivateSShKeyName:                 []byte("ssh-key"),
+				},
+			}
+			cb := &codebaseApi.CodebaseBranch{
+				ObjectMeta: metav1.ObjectMeta{Name: "test-app-feature", Namespace: "default"},
+				Spec: codebaseApi.CodebaseBranchSpec{
+					CodebaseName: "test-app",
+					BranchName:   "feature",
+				},
+			}
+
+			scheme := runtime.NewScheme()
+			require.NoError(t, codebaseApi.AddToScheme(scheme))
+			require.NoError(t, coreV1.AddToScheme(scheme))
+
+			fakeCl := fake.NewClientBuilder().
+				WithScheme(scheme).
+				WithObjects(c, gs, cb, s).
+				WithStatusSubresource(cb).
+				Build()
+
+			mGit := gitServerMocks.NewMockGit(t)
+			mGit.EXPECT().
+				CreateRemoteBranchViaRefUpdate(testifymock.Anything, tt.wantURL, "feature", "main").
+				Return(nil)
+
+			var configs []gitproviderv2.Config
+
+			err := PutBranchInGit{
+				Client: fakeCl,
+				GitProviderFactory: func(cfg gitproviderv2.Config) gitproviderv2.Git {
+					configs = append(configs, cfg)
+
+					return mGit
+				},
+			}.ServeRequest(ctrl.LoggerInto(context.Background(), logr.Discard()), cb)
+
+			require.NoError(t, err)
+			assert.Equal(t, []gitproviderv2.Config{tt.wantConfig}, configs)
+			assert.Equal(t, codebaseApi.CodebaseBranchGitStatusBranchCreated, cb.Status.Git)
+		})
+	}
 }

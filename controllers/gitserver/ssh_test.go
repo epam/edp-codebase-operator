@@ -8,11 +8,8 @@ import (
 	"github.com/go-logr/logr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	corev1 "k8s.io/api/core/v1"
 
-	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
-	"github.com/epam/edp-codebase-operator/v2/pkg/model"
-	"github.com/epam/edp-codebase-operator/v2/pkg/util"
+	"github.com/epam/edp-codebase-operator/v2/pkg/gitaccess"
 )
 
 func Test_sshInitFromSecret_verifiesHostKeys(t *testing.T) {
@@ -22,7 +19,7 @@ func Test_sshInitFromSecret_verifiesHostKeys(t *testing.T) {
 	), 0o600))
 	t.Setenv("SSH_KNOWN_HOSTS", knownHosts)
 
-	client, err := sshInitFromSecret(gitSshData{
+	client, err := sshInitFromSecret(gitaccess.SSH{
 		Host: "git.example.com",
 		User: "git",
 		Key:  testKey,
@@ -37,25 +34,10 @@ func Test_sshInitFromSecret_verifiesHostKeys(t *testing.T) {
 	assert.Equal(t, []string{"ssh-ed25519"}, client.Config.HostKeyAlgorithms)
 }
 
-func Test_extractSshData_bitbucketCloudUsesSSHHost(t *testing.T) {
-	t.Parallel()
-
-	data := extractSshData(&model.GitServer{
-		GitHost:     "bitbucket.org",
-		GitProvider: codebaseApi.GitProviderBitbucket,
-		GitUser:     "git",
-		SshPort:     22,
-	}, &corev1.Secret{Data: map[string][]byte{util.PrivateSShKeyName: []byte("key")}})
-
-	assert.Equal(t, "ssh.bitbucket.org", data.Host)
-	assert.Equal(t, int32(22), data.Port)
-	assert.Equal(t, "key", data.Key)
-}
-
 func Test_sshInitFromSecret_failsWithoutKnownHosts(t *testing.T) {
 	t.Setenv("SSH_KNOWN_HOSTS", filepath.Join(t.TempDir(), "absent"))
 
-	client, err := sshInitFromSecret(gitSshData{
+	client, err := sshInitFromSecret(gitaccess.SSH{
 		Host: "git.example.com",
 		User: "git",
 		Key:  testKey,

@@ -66,6 +66,7 @@ pkg/gitprovider/           — Per-provider adapters: github.go, gitlab.go, bitb
                              Factory: NewProvider() dispatches on GitServer.Spec.GitProvider
 pkg/client/jira/           — Jira REST client (go-jira wrapper + mockable Client interface)
 pkg/gerrit/                — SSH-based Gerrit client
+pkg/gitaccess/             — Resolves a GitServer to its secret name, mode, repository URL, Git client and credentials. Get these from it; do not read spec.secretRef, spec.nameSshKeySecret or the secret keys elsewhere
 pkg/git/                   — Git provider + factory (supports SSH/HTTPS auth): clone, push, fetch, checkout, commit run the git binary; ref, init and packless remote operations use go-git
 pkg/webhook/               — Admission webhooks: Codebase and CodebaseBranch validation
 pkg/objectmodifier/        — Applies default values / label patches before reconcile logic

@@ -15,6 +15,8 @@ import (
 
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
 	"github.com/epam/edp-codebase-operator/v2/controllers/gitserver"
+	gitproviderv2 "github.com/epam/edp-codebase-operator/v2/pkg/git"
+	"github.com/epam/edp-codebase-operator/v2/pkg/gitaccess"
 	"github.com/epam/edp-codebase-operator/v2/pkg/gitprovider"
 	"github.com/epam/edp-codebase-operator/v2/pkg/platform"
 	"github.com/epam/edp-codebase-operator/v2/pkg/util"
@@ -65,28 +67,25 @@ func (s *PutWebHook) ServeRequest(ctx context.Context, codebase *codebaseApi.Cod
 		return nil
 	}
 
-	secret, err := s.getGitServerSecret(ctx, gitServer.Spec.NameSshKeySecret, gitServer.Namespace)
-	if err != nil {
-		return s.processCodebaseError(codebase, err)
-	}
+	access := gitaccess.NewResolver(s.client, gitproviderv2.NewGitProviderFactory).Resolve(gitServer)
 
-	gitProvider, err := gitprovider.NewProvider(
-		gitServer,
-		s.restyClient,
-		string(secret.Data[util.GitServerSecretTokenField]),
-	)
-	if err != nil {
-		return s.processCodebaseError(codebase, fmt.Errorf("failed to create git provider: %w", err))
+	if err := s.ensureWebhookSecret(ctx, access.SecretName(), gitServer.Namespace); err != nil {
+		return s.processCodebaseError(codebase, err)
 	}
 
 	projectID := codebase.Spec.GetProjectID()
 	gitHost := gitprovider.GetGitProviderAPIURL(gitServer)
 
 	if codebase.Status.GetWebHookRef() != "" {
+		gitProvider, creds, err := newAPIClient(ctx, gitServer, access, restyProvider(s.restyClient))
+		if err != nil {
+			return s.processCodebaseError(codebase, err)
+		}
+
 		_, err = gitProvider.GetWebHook(
 			ctx,
 			gitHost,
-			string(secret.Data[util.GitServerSecretTokenField]),
+			creds.Token,
 			projectID,
 			codebase.Status.GetWebHookRef(),
 		)
@@ -106,12 +105,17 @@ func (s *PutWebHook) ServeRequest(ctx context.Context, codebase *codebaseApi.Cod
 		return s.processCodebaseError(codebase, err)
 	}
 
+	gitProvider, creds, err := newAPIClient(ctx, gitServer, access, restyProvider(s.restyClient))
+	if err != nil {
+		return s.processCodebaseError(codebase, err)
+	}
+
 	webHook, err := gitProvider.CreateWebHookIfNotExists(
 		ctx,
 		gitHost,
-		string(secret.Data[util.GitServerSecretTokenField]),
+		creds.Token,
 		projectID,
-		string(secret.Data[util.GitServerSecretWebhookSecretField]),
+		creds.WebhookSecret,
 		webHookURL,
 		gitServer.Spec.SkipWebhookSSLVerification,
 	)
@@ -130,30 +134,32 @@ func (s *PutWebHook) ServeRequest(ctx context.Context, codebase *codebaseApi.Cod
 	return nil
 }
 
-func (s *PutWebHook) getGitServerSecret(ctx context.Context, secretName, namespace string) (*coreV1.Secret, error) {
+// ensureWebhookSecret fails if the GitServer secret has no token key.
+// It generates the webhook secret and writes it to the GitServer secret when the key is missing or empty.
+func (s *PutWebHook) ensureWebhookSecret(ctx context.Context, secretName, namespace string) error {
 	secret := &coreV1.Secret{}
 	if err := s.client.Get(ctx, client.ObjectKey{Name: secretName, Namespace: namespace}, secret); err != nil {
-		return nil, fmt.Errorf("failed to get %v secret: %w", secretName, err)
+		return fmt.Errorf("failed to get %v secret: %w", secretName, err)
 	}
 
 	if _, ok := secret.Data[util.GitServerSecretTokenField]; !ok {
-		return nil, fmt.Errorf("failed to get %s field from %s secret", util.GitServerSecretTokenField, secretName)
+		return fmt.Errorf("failed to get %s field from %s secret", util.GitServerSecretTokenField, secretName)
 	}
 
 	if token, ok := secret.Data[util.GitServerSecretWebhookSecretField]; !ok || len(token) == 0 {
 		token, err := util.GenerateRandomString(webhookTokenLength)
 		if err != nil {
-			return nil, fmt.Errorf("failed to generate webhook secret: %w", err)
+			return fmt.Errorf("failed to generate webhook secret: %w", err)
 		}
 
 		secret.Data[util.GitServerSecretWebhookSecretField] = []byte(token)
 
 		if err = s.client.Update(ctx, secret); err != nil {
-			return nil, fmt.Errorf("failed to update %s secret: %w", secretName, err)
+			return fmt.Errorf("failed to update %s secret: %w", secretName, err)
 		}
 	}
 
-	return secret, nil
+	return nil
 }
 
 func (s *PutWebHook) getWebHookUrl(ctx context.Context, gitServer *codebaseApi.GitServer) (string, error) {
