@@ -239,7 +239,9 @@ func TestReconcileGitServer_ServerUnavailable(t *testing.T) {
 	secret := corev1.Secret{
 		ObjectMeta: metaV1.ObjectMeta{Name: "ssh-secret", Namespace: gs.Namespace},
 		Data: map[string][]byte{
-			util.PrivateSShKeyName: []byte(testKey),
+			util.PrivateSShKeyName:                 []byte(testKey),
+			util.GitServerSecretTokenField:         []byte("tkn"),
+			util.GitServerSecretWebhookSecretField: []byte("hook-secret"),
 		}}
 
 	fakeCl := fake.NewClientBuilder().
@@ -299,7 +301,9 @@ func TestReconcileGitServer_InvalidSSHKey(t *testing.T) {
 			Namespace: gs.Namespace,
 		},
 		Data: map[string][]byte{
-			util.PrivateSShKeyName: []byte("invalid-ssh-key"),
+			util.PrivateSShKeyName:                 []byte("invalid-ssh-key"),
+			util.GitServerSecretTokenField:         []byte("tkn"),
+			util.GitServerSecretWebhookSecretField: []byte("hook-secret"),
 		},
 	}
 
@@ -335,7 +339,7 @@ func TestReconcileGitServer_InvalidSSHKey(t *testing.T) {
 	assert.False(t, gotGitServer.Status.Connected)
 }
 
-func TestReconcileGitServer_EmptySSHKey(t *testing.T) {
+func TestReconcileGitServer_GerritEmptySSHKey(t *testing.T) {
 	scheme := runtime.NewScheme()
 	err := corev1.AddToScheme(scheme)
 	require.NoError(t, err)
@@ -350,6 +354,7 @@ func TestReconcileGitServer_EmptySSHKey(t *testing.T) {
 		},
 		Spec: codebaseApi.GitServerSpec{
 			GitHost:          "g-host",
+			GitProvider:      codebaseApi.GitProviderGerrit,
 			NameSshKeySecret: "ssh-secret",
 			WebhookUrl:       "https://test-webhook-url",
 		},
@@ -420,9 +425,10 @@ func TestReconcileGitServer_SecretRefWithoutSSHFields(t *testing.T) {
 			Namespace: gs.Namespace,
 		},
 		Data: map[string][]byte{
-			util.GitServerSecretTokenField:    []byte("tkn"),
-			util.GitServerSecretUserNameField: []byte("bot"),
-			util.PrivateSShKeyName:            []byte("not-a-key"),
+			util.GitServerSecretTokenField:         []byte("tkn"),
+			util.GitServerSecretUserNameField:      []byte("bot"),
+			util.GitServerSecretWebhookSecretField: []byte("hook-secret"),
+			util.PrivateSShKeyName:                 []byte("not-a-key"),
 		},
 	}
 
@@ -723,6 +729,261 @@ func TestNewReconcileGitServer(t *testing.T) {
 			got := NewReconcileGitServer(tt.args.c)
 
 			assert.Equal(t, want, got)
+		})
+	}
+}
+
+func reconcileGitServer(t *testing.T, cl client.Client, gs *codebaseApi.GitServer) *codebaseApi.GitServer {
+	t.Helper()
+
+	r := NewReconcileGitServer(cl)
+	req := reconcile.Request{NamespacedName: client.ObjectKeyFromObject(gs)}
+
+	_, err := r.Reconcile(ctrl.LoggerInto(context.Background(), logr.Discard()), req)
+	require.NoError(t, err)
+
+	got := &codebaseApi.GitServer{}
+	require.NoError(t, cl.Get(context.Background(), req.NamespacedName, got))
+
+	return got
+}
+
+func newGitServerClient(t *testing.T, gs *codebaseApi.GitServer, objects ...client.Object) client.Client {
+	t.Helper()
+
+	scheme := runtime.NewScheme()
+	require.NoError(t, corev1.AddToScheme(scheme))
+	require.NoError(t, codebaseApi.AddToScheme(scheme))
+
+	return fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithObjects(append(objects, gs)...).
+		WithStatusSubresource(gs).
+		Build()
+}
+
+func secretRefGitServer(provider string) *codebaseApi.GitServer {
+	return &codebaseApi.GitServer{
+		ObjectMeta: metaV1.ObjectMeta{Name: "git-server", Namespace: "namespace"},
+		Spec: codebaseApi.GitServerSpec{
+			GitHost:     "git.example.com",
+			GitProvider: provider,
+			HttpsPort:   443,
+			SecretRef:   &codebaseApi.GitServerSecretRef{Name: "git-secret"},
+			WebhookUrl:  "https://test-webhook-url",
+		},
+	}
+}
+
+func sshKeyGitServer(provider string) *codebaseApi.GitServer {
+	gs := secretRefGitServer(provider)
+	gs.Spec.SecretRef = nil
+	gs.Spec.NameSshKeySecret = "git-secret"
+
+	return gs
+}
+
+func gitSecret(data map[string]string) *corev1.Secret {
+	secret := &corev1.Secret{
+		ObjectMeta: metaV1.ObjectMeta{Name: "git-secret", Namespace: "namespace"},
+		Data:       map[string][]byte{},
+	}
+
+	for k, v := range data {
+		secret.Data[k] = []byte(v)
+	}
+
+	return secret
+}
+
+func TestReconcileGitServer_Reconcile_RequiredSecretKeys(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		gitServer *codebaseApi.GitServer
+		data      map[string]string
+		wantError string
+	}{
+		{
+			name:      "secretRef: all keys missing",
+			gitServer: secretRefGitServer(codebaseApi.GitProviderGithub),
+			data:      map[string]string{},
+			wantError: "GitServer secret git-secret has no value for required keys: token, username, secretString",
+		},
+		{
+			name:      "secretRef: empty username",
+			gitServer: secretRefGitServer(codebaseApi.GitProviderGitlab),
+			data:      map[string]string{"token": "t", "username": "", "secretString": "s"},
+			wantError: "GitServer secret git-secret has no value for required keys: username",
+		},
+		{
+			name:      "nameSshKeySecret: all keys missing, username not required",
+			gitServer: sshKeyGitServer(codebaseApi.GitProviderGitlab),
+			data:      map[string]string{},
+			wantError: "GitServer secret git-secret has no value for required keys: token, secretString, id_rsa",
+		},
+		{
+			name:      "nameSshKeySecret: empty id_rsa",
+			gitServer: sshKeyGitServer(codebaseApi.GitProviderBitbucket),
+			data:      map[string]string{"token": "t", "secretString": "s", "id_rsa": ""},
+			wantError: "GitServer secret git-secret has no value for required keys: id_rsa",
+		},
+		{
+			name:      "gerrit secret is not checked",
+			gitServer: sshKeyGitServer(codebaseApi.GitProviderGerrit),
+			data:      map[string]string{},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := reconcileGitServer(t, newGitServerClient(t, tt.gitServer, gitSecret(tt.data)), tt.gitServer)
+
+			assert.Equal(t, tt.wantError, got.Status.Error)
+			assert.Equal(t, tt.wantError == "", got.Status.IsSuccess())
+			assert.Equal(t, tt.wantError == "", got.Status.Connected)
+		})
+	}
+}
+
+func TestReconcileGitServer_Reconcile_GitHubRequiresSecretRef(t *testing.T) {
+	t.Parallel()
+
+	gs := sshKeyGitServer(codebaseApi.GitProviderGithub)
+	secret := gitSecret(map[string]string{"token": "t", "secretString": "s", "id_rsa": testKey})
+
+	got := reconcileGitServer(t, newGitServerClient(t, gs, secret), gs)
+
+	assert.Equal(t, "failed", got.Status.Status)
+	assert.False(t, got.Status.Connected)
+	assert.Equal(t, "GitHub requires a GitHub App: set secretRef instead of nameSshKeySecret, "+
+		"see https://docs.kuberocketci.io/docs/operator-guide/upgrade/upgrade-krci-3.18", got.Status.Error)
+}
+
+func TestReconcileGitServer_Reconcile_GerritRequiresNameSshKeySecret(t *testing.T) {
+	t.Parallel()
+
+	gs := secretRefGitServer(codebaseApi.GitProviderGerrit)
+	secret := gitSecret(map[string]string{"token": "t", "username": "u", "secretString": "s", "id_rsa": testKey})
+
+	got := reconcileGitServer(t, newGitServerClient(t, gs, secret), gs)
+
+	assert.Equal(t, "failed", got.Status.Status)
+	assert.False(t, got.Status.Connected)
+	assert.Equal(t, "secretRef is not supported with gitProvider gerrit: use nameSshKeySecret", got.Status.Error)
+}
+
+func TestReconcileGitServer_Reconcile_MissingSecret(t *testing.T) {
+	t.Parallel()
+
+	for _, gs := range []*codebaseApi.GitServer{
+		secretRefGitServer(codebaseApi.GitProviderGitlab),
+		sshKeyGitServer(codebaseApi.GitProviderGitlab),
+		sshKeyGitServer(codebaseApi.GitProviderGerrit),
+	} {
+		got := reconcileGitServer(t, newGitServerClient(t, gs), gs)
+
+		assert.Equal(t, "failed", got.Status.Status)
+		assert.Contains(t, got.Status.Error, "failed to get GitServer secret git-secret")
+	}
+}
+
+func TestReconcileGitServer_Reconcile_AddedKeyClearsStatus(t *testing.T) {
+	t.Parallel()
+
+	gs := secretRefGitServer(codebaseApi.GitProviderGithub)
+	cl := newGitServerClient(t, gs, gitSecret(map[string]string{"token": "t", "username": "u"}))
+
+	got := reconcileGitServer(t, cl, gs)
+	require.Contains(t, got.Status.Error, "secretString")
+
+	secret := &corev1.Secret{}
+	require.NoError(t, cl.Get(context.Background(), client.ObjectKey{Namespace: "namespace", Name: "git-secret"}, secret))
+
+	secret.Data[util.GitServerSecretWebhookSecretField] = []byte("s")
+	require.NoError(t, cl.Update(context.Background(), secret))
+
+	got = reconcileGitServer(t, cl, gs)
+
+	assert.Empty(t, got.Status.Error)
+	assert.True(t, got.Status.IsSuccess())
+	assert.True(t, got.Status.Connected)
+}
+
+func TestReconcileGitServer_Reconcile_WritesOnlyOwnerReference(t *testing.T) {
+	t.Parallel()
+
+	controllerOwner := func(apiVersion, kind, name string) []metaV1.OwnerReference {
+		controller := true
+
+		return []metaV1.OwnerReference{{
+			APIVersion: apiVersion,
+			Kind:       kind,
+			Name:       name,
+			UID:        "owner-uid",
+			Controller: &controller,
+		}}
+	}
+	externalSecretOwner := controllerOwner("external-secrets.io/v1", "ExternalSecret", "git-secret")
+	gitServerOwner := controllerOwner("v2.edp.epam.com/v1", "GitServer", "git-server")
+
+	secretRef := secretRefGitServer(codebaseApi.GitProviderGithub)
+	legacy := sshKeyGitServer(codebaseApi.GitProviderGerrit)
+
+	tests := []struct {
+		name      string
+		gitServer *codebaseApi.GitServer
+		owners    []metaV1.OwnerReference
+		wantKinds []string
+	}{
+		{name: "nameSshKeySecret: secret without an owner", gitServer: legacy, wantKinds: []string{"GitServer"}},
+		{
+			name:      "nameSshKeySecret: secret of an ExternalSecret",
+			gitServer: legacy,
+			owners:    externalSecretOwner,
+			wantKinds: []string{"ExternalSecret"},
+		},
+		{name: "secretRef: secret without an owner", gitServer: secretRef},
+		{
+			name:      "secretRef: secret of an ExternalSecret",
+			gitServer: secretRef,
+			owners:    externalSecretOwner,
+			wantKinds: []string{"ExternalSecret"},
+		},
+		{
+			name:      "secretRef: existing GitServer owner stays",
+			gitServer: secretRef,
+			owners:    gitServerOwner,
+			wantKinds: []string{"GitServer"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			gs := tt.gitServer.DeepCopy()
+			secret := gitSecret(map[string]string{"token": "t", "username": "u", "secretString": "s"})
+			secret.OwnerReferences = tt.owners
+			want := secret.DeepCopy().Data
+			cl := newGitServerClient(t, gs, secret)
+
+			got := reconcileGitServer(t, cl, gs)
+			require.True(t, got.Status.IsSuccess(), got.Status.Error)
+
+			gotSecret := &corev1.Secret{}
+			require.NoError(t, cl.Get(context.Background(), client.ObjectKeyFromObject(secret), gotSecret))
+			assert.Equal(t, want, gotSecret.Data)
+
+			kinds := make([]string, 0, len(gotSecret.OwnerReferences))
+			for _, owner := range gotSecret.OwnerReferences {
+				kinds = append(kinds, owner.Kind)
+			}
+
+			assert.ElementsMatch(t, tt.wantKinds, kinds)
 		})
 	}
 }

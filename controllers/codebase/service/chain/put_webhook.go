@@ -7,7 +7,6 @@ import (
 
 	"github.com/go-resty/resty/v2"
 	routeApi "github.com/openshift/api/route/v1"
-	coreV1 "k8s.io/api/core/v1"
 	networkingV1 "k8s.io/api/networking/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -20,10 +19,6 @@ import (
 	"github.com/epam/edp-codebase-operator/v2/pkg/gitprovider"
 	"github.com/epam/edp-codebase-operator/v2/pkg/platform"
 	"github.com/epam/edp-codebase-operator/v2/pkg/util"
-)
-
-const (
-	webhookTokenLength = 20
 )
 
 // PutWebHook is a chain element to create webhook.
@@ -69,10 +64,6 @@ func (s *PutWebHook) ServeRequest(ctx context.Context, codebase *codebaseApi.Cod
 
 	access := gitaccess.NewResolver(s.client, gitproviderv2.NewGitProviderFactory).Resolve(gitServer)
 
-	if err := s.ensureWebhookSecret(ctx, access.SecretName(), gitServer.Namespace); err != nil {
-		return s.processCodebaseError(codebase, err)
-	}
-
 	projectID := codebase.Spec.GetProjectID()
 	gitHost := gitprovider.GetGitProviderAPIURL(gitServer)
 
@@ -100,12 +91,18 @@ func (s *PutWebHook) ServeRequest(ctx context.Context, codebase *codebaseApi.Cod
 		}
 	}
 
-	webHookURL, err := s.getWebHookUrl(ctx, gitServer)
+	gitProvider, creds, err := newAPIClient(ctx, gitServer, access, restyProvider(s.restyClient))
 	if err != nil {
 		return s.processCodebaseError(codebase, err)
 	}
 
-	gitProvider, creds, err := newAPIClient(ctx, gitServer, access, restyProvider(s.restyClient))
+	// The operator does not update a webhook that exists: one created with an empty secretString
+	// stays unsigned.
+	if creds.WebhookSecret == "" {
+		return s.processCodebaseError(codebase, missingSecretKey(access, util.GitServerSecretWebhookSecretField))
+	}
+
+	webHookURL, err := s.getWebHookUrl(ctx, gitServer)
 	if err != nil {
 		return s.processCodebaseError(codebase, err)
 	}
@@ -130,34 +127,6 @@ func (s *PutWebHook) ServeRequest(ctx context.Context, codebase *codebaseApi.Cod
 	}
 
 	log.Info("Webhook has been created successfully")
-
-	return nil
-}
-
-// ensureWebhookSecret fails if the GitServer secret has no token key.
-// It generates the webhook secret and writes it to the GitServer secret when the key is missing or empty.
-func (s *PutWebHook) ensureWebhookSecret(ctx context.Context, secretName, namespace string) error {
-	secret := &coreV1.Secret{}
-	if err := s.client.Get(ctx, client.ObjectKey{Name: secretName, Namespace: namespace}, secret); err != nil {
-		return fmt.Errorf("failed to get %v secret: %w", secretName, err)
-	}
-
-	if _, ok := secret.Data[util.GitServerSecretTokenField]; !ok {
-		return fmt.Errorf("failed to get %s field from %s secret", util.GitServerSecretTokenField, secretName)
-	}
-
-	if token, ok := secret.Data[util.GitServerSecretWebhookSecretField]; !ok || len(token) == 0 {
-		token, err := util.GenerateRandomString(webhookTokenLength)
-		if err != nil {
-			return fmt.Errorf("failed to generate webhook secret: %w", err)
-		}
-
-		secret.Data[util.GitServerSecretWebhookSecretField] = []byte(token)
-
-		if err = s.client.Update(ctx, secret); err != nil {
-			return fmt.Errorf("failed to update %s secret: %w", secretName, err)
-		}
-	}
 
 	return nil
 }
