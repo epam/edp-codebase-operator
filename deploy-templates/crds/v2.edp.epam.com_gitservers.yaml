@@ -68,7 +68,9 @@ spec:
                 type: string
               gitUser:
                 default: git
-                description: GitUser is a user name for git server.
+                description: |-
+                  GitUser is a user name for git server.
+                  Not used with secretRef.
                 type: string
               httpsPort:
                 format: int32
@@ -76,23 +78,46 @@ spec:
               nameSshKeySecret:
                 description: |-
                   NameSshKeySecret is the name of the Kubernetes secret containing Git repository credentials.
+                  Exactly one of secretRef and nameSshKeySecret must be set.
                   Required keys:
                     - token: Git provider access token (required)
                   Optional keys:
                     - id_rsa: SSH private key for Git operations over SSH
                     - secretString: Webhook secret for validating webhook requests
-                    - username: Git username to override the default GitUser
+                    - username: Git user for HTTPS
                   For Gerrit provider, only id_rsa key is required and used.
                   When id_rsa is present the operator connects over SSH and verifies the server's
                   host key against the operator's ssh-known-hosts ConfigMap; hosts other than
                   github.com, gitlab.com, bitbucket.org and ssh.bitbucket.org must be added there first.
                 example: my-git-credentials
+                minLength: 1
                 type: string
+              secretRef:
+                description: |-
+                  SecretRef references the GitServer secret in the namespace of the GitServer.
+                  Git operations use HTTPS only; the id_rsa key is ignored.
+                  Not supported with gitProvider gerrit: use nameSshKeySecret.
+                  Exactly one of secretRef and nameSshKeySecret must be set.
+                  Required keys:
+                    - token: Git provider access token, used as the HTTPS Git password and the API token
+                    - username: Git user for HTTPS
+                    - secretString: Webhook secret for validating webhook requests
+                properties:
+                  name:
+                    description: Name of the Secret.
+                    minLength: 1
+                    type: string
+                required:
+                - name
+                type: object
               skipWebhookSSLVerification:
                 description: SkipWebhookSSLVerification is a flag to skip webhook
                   tls verification.
                 type: boolean
               sshPort:
+                description: |-
+                  SshPort is the SSH port of the git server.
+                  Not used with secretRef.
                 format: int32
                 type: integer
               tektonDisabled:
@@ -111,9 +136,13 @@ spec:
             required:
             - gitHost
             - httpsPort
-            - nameSshKeySecret
-            - sshPort
             type: object
+            x-kubernetes-validations:
+            - message: exactly one of secretRef and nameSshKeySecret must be set
+              rule: has(self.secretRef) != has(self.nameSshKeySecret)
+            - message: 'secretRef is not supported with gitProvider gerrit: use nameSshKeySecret'
+              rule: '!has(self.secretRef) || !has(self.gitProvider) || self.gitProvider
+                != ''gerrit'''
           status:
             description: GitServerStatus defines the observed state of GitServer.
             properties:

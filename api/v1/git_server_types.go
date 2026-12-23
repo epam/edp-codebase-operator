@@ -1,6 +1,9 @@
 package v1
 
 import (
+	"fmt"
+	"strings"
+
 	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -11,33 +14,69 @@ const (
 	GitProviderBitbucket = "bitbucket"
 )
 
+const defaultHTTPSPort = 443
+
+type GitServerMode string
+
+const (
+	GitServerModeHTTPS GitServerMode = "https"
+	GitServerModeSSH   GitServerMode = "ssh"
+)
+
+// GitServerSecretRef references a Secret in the namespace of the GitServer.
+type GitServerSecretRef struct {
+	// Name of the Secret.
+	// +kubebuilder:validation:MinLength=1
+	// +required
+	Name string `json:"name"`
+}
+
 // GitServerSpec defines the desired state of GitServer.
+// +kubebuilder:validation:XValidation:rule="has(self.secretRef) != has(self.nameSshKeySecret)",message="exactly one of secretRef and nameSshKeySecret must be set"
+// +kubebuilder:validation:XValidation:rule="!has(self.secretRef) || !has(self.gitProvider) || self.gitProvider != 'gerrit'",message="secretRef is not supported with gitProvider gerrit: use nameSshKeySecret"
 type GitServerSpec struct {
 	GitHost string `json:"gitHost"`
 
 	// GitUser is a user name for git server.
+	// Not used with secretRef.
 	// +kubebuilder:default:=git
 	// +optional
 	GitUser string `json:"gitUser"`
 
 	HttpsPort int32 `json:"httpsPort"`
 
-	SshPort int32 `json:"sshPort"`
+	// SshPort is the SSH port of the git server.
+	// Not used with secretRef.
+	// +optional
+	SshPort int32 `json:"sshPort,omitempty"`
+
+	// SecretRef references the GitServer secret in the namespace of the GitServer.
+	// Git operations use HTTPS only; the id_rsa key is ignored.
+	// Not supported with gitProvider gerrit: use nameSshKeySecret.
+	// Exactly one of secretRef and nameSshKeySecret must be set.
+	// Required keys:
+	//   - token: Git provider access token, used as the HTTPS Git password and the API token
+	//   - username: Git user for HTTPS
+	//   - secretString: Webhook secret for validating webhook requests
+	// +optional
+	SecretRef *GitServerSecretRef `json:"secretRef,omitempty"`
 
 	// NameSshKeySecret is the name of the Kubernetes secret containing Git repository credentials.
+	// Exactly one of secretRef and nameSshKeySecret must be set.
 	// Required keys:
 	//   - token: Git provider access token (required)
 	// Optional keys:
 	//   - id_rsa: SSH private key for Git operations over SSH
 	//   - secretString: Webhook secret for validating webhook requests
-	//   - username: Git username to override the default GitUser
+	//   - username: Git user for HTTPS
 	// For Gerrit provider, only id_rsa key is required and used.
 	// When id_rsa is present the operator connects over SSH and verifies the server's
 	// host key against the operator's ssh-known-hosts ConfigMap; hosts other than
 	// github.com, gitlab.com, bitbucket.org and ssh.bitbucket.org must be added there first.
 	// +kubebuilder:example:=my-git-credentials
-	// +required
-	NameSshKeySecret string `json:"nameSshKeySecret"`
+	// +kubebuilder:validation:MinLength=1
+	// +optional
+	NameSshKeySecret string `json:"nameSshKeySecret,omitempty"`
 
 	// GitProvider is a git provider type. It can be gerrit, gitlab, github or bitbucket. Default value is github.
 	// +kubebuilder:validation:Enum=gerrit;gitlab;github;bitbucket
@@ -108,6 +147,26 @@ type GitServer struct {
 
 	Spec   GitServerSpec   `json:"spec,omitempty"`
 	Status GitServerStatus `json:"status,omitempty"`
+}
+
+// The API server guarantees that exactly one of secretRef and nameSshKeySecret is set.
+func (in *GitServer) GetSecretNameAndMode() (name string, mode GitServerMode) {
+	if in.Spec.SecretRef != nil {
+		return in.Spec.SecretRef.Name, GitServerModeHTTPS
+	}
+
+	return in.Spec.NameSshKeySecret, GitServerModeSSH
+}
+
+// The leading slash of gitURLPath is optional. Port 443 and an unset port are omitted.
+func (in *GitServer) GetHTTPSRepositoryURL(gitURLPath string) string {
+	host := in.Spec.GitHost
+
+	if in.Spec.HttpsPort != 0 && in.Spec.HttpsPort != defaultHTTPSPort {
+		host = fmt.Sprintf("%s:%d", host, in.Spec.HttpsPort)
+	}
+
+	return fmt.Sprintf("https://%s/%s.git", host, strings.TrimPrefix(gitURLPath, "/"))
 }
 
 // +kubebuilder:object:root=true
