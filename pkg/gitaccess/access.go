@@ -5,6 +5,7 @@ package gitaccess
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -33,6 +34,7 @@ func (r *Resolver) Resolve(gitServer *codebaseApi.GitServer) *Access {
 		client:     r.client,
 		newGit:     r.newGit,
 		namespace:  gitServer.Namespace,
+		provider:   gitServer.Spec.GitProvider,
 		secretName: secretName,
 		mode:       mode,
 	}
@@ -50,6 +52,7 @@ type Access struct {
 	client     client.Reader
 	newGit     gitproviderv2.GitProviderFactory
 	namespace  string
+	provider   string
 	secretName string
 	mode       codebaseApi.GitServerMode
 	transport  transport
@@ -100,6 +103,40 @@ func (a *Access) Credentials(ctx context.Context) (Credentials, error) {
 		WebhookSecret: string(secret.Data[util.GitServerSecretWebhookSecretField]),
 		SSH:           a.transport.ssh(secret),
 	}, nil
+}
+
+// The Gerrit secret is outside the GitServer secret format: it has no required keys.
+func (a *Access) CheckSecret(ctx context.Context) error {
+	secret, err := a.readSecret(ctx)
+	if err != nil {
+		return err
+	}
+
+	if a.provider == codebaseApi.GitProviderGerrit {
+		return nil
+	}
+
+	return a.checkKeys(secret, a.transport.requiredKeys())
+}
+
+func (a *Access) checkKeys(secret *corev1.Secret, keys []string) error {
+	var missing []string
+
+	for _, key := range keys {
+		if len(secret.Data[key]) == 0 {
+			missing = append(missing, key)
+		}
+	}
+
+	if len(missing) > 0 {
+		return fmt.Errorf(
+			"GitServer secret %s has no value for required keys: %s",
+			a.secretName,
+			strings.Join(missing, ", "),
+		)
+	}
+
+	return nil
 }
 
 func (a *Access) readSecret(ctx context.Context) (*corev1.Secret, error) {

@@ -261,3 +261,43 @@ func TestAccess_SecretNotFound(t *testing.T) {
 	require.ErrorContains(t, err, "failed to get GitServer secret git-secret")
 	assert.Empty(t, factory.configs)
 }
+
+func TestAccess_SecretRef_GitFailsWithoutCredentials(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		data    map[string]string
+		wantErr string
+	}{
+		{
+			name:    "empty token",
+			data:    map[string]string{"token": "", "username": "bot", "secretString": "hook-secret"},
+			wantErr: "GitServer secret git-secret has no value for required keys: token",
+		},
+		{
+			name:    "no username",
+			data:    map[string]string{"token": "tkn", "secretString": "hook-secret"},
+			wantErr: "GitServer secret git-secret has no value for required keys: username",
+		},
+		{
+			name:    "no token, username and secretString",
+			data:    map[string]string{},
+			wantErr: "GitServer secret git-secret has no value for required keys: token, username",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			factory := &gitFactory{git: gitmocks.NewMockGit(t)}
+			access := gitaccess.NewResolver(newClient(t, gitServerSecret(tt.data)), factory.new).
+				Resolve(httpsGitServer(codebaseApi.GitProviderGitlab, 443))
+
+			err := access.Git().Push(context.Background(), "/work")
+			require.EqualError(t, err, tt.wantErr)
+			assert.Empty(t, factory.configs)
+		})
+	}
+}

@@ -19,6 +19,10 @@ func (g *git) fresh(ctx context.Context) (gitproviderv2.Git, error) {
 		return nil, err
 	}
 
+	if err := g.access.checkKeys(secret, g.access.transport.requiredGitKeys()); err != nil {
+		return nil, err
+	}
+
 	return g.access.newGit(g.access.transport.gitConfig(secret)), nil
 }
 

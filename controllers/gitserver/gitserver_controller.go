@@ -2,6 +2,7 @@ package gitserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -24,6 +25,18 @@ import (
 const (
 	defaultRequeueTime = time.Second * 30
 	successRequeueTime = time.Minute * 30
+
+	upgradeGuideURL = "https://docs.kuberocketci.io/docs/operator-guide/upgrade/upgrade-krci-3.18"
+)
+
+var (
+	errGitHubRequiresSecretRef = errors.New(
+		"GitHub requires a GitHub App: set secretRef instead of nameSshKeySecret, see " + upgradeGuideURL,
+	)
+
+	errGerritRequiresNameSSHKeySecret = errors.New(
+		"secretRef is not supported with gitProvider gerrit: use nameSshKeySecret",
+	)
 )
 
 func NewReconcileGitServer(c client.Client) *ReconcileGitServer {
@@ -93,7 +106,7 @@ func (r *ReconcileGitServer) Reconcile(ctx context.Context, request reconcile.Re
 		return reconcile.Result{RequeueAfter: defaultRequeueTime}, nil
 	}
 
-	if err := r.checkConnectionToGitServer(ctx, instance); err != nil {
+	if err := r.checkGitServer(ctx, instance); err != nil {
 		instance.Status.SetFailed(err.Error())
 		instance.Status.Connected = false
 
@@ -101,7 +114,7 @@ func (r *ReconcileGitServer) Reconcile(ctx context.Context, request reconcile.Re
 			return reconcile.Result{}, statusErr
 		}
 
-		log.Error(err, "GitServer connection is not established")
+		log.Error(err, "GitServer check failed")
 
 		return reconcile.Result{RequeueAfter: defaultRequeueTime}, nil
 	}
@@ -190,16 +203,21 @@ func (r *ReconcileGitServer) ensureSecretOwnership(ctx context.Context, gitServe
 	return nil
 }
 
-// checkConnectionToGitServer checks the SSH connection of a legacy GitServer.
-// A GitServer with secretRef has no connection check.
-func (r *ReconcileGitServer) checkConnectionToGitServer(ctx context.Context, gitServer *codebaseApi.GitServer) error {
+func (r *ReconcileGitServer) checkGitServer(ctx context.Context, gitServer *codebaseApi.GitServer) error {
 	log := ctrl.LoggerFrom(ctx)
-	log.Info("Start CheckConnectionToGitServer method", "host", gitServer.Spec.GitHost)
+	log.Info("Checking GitServer", "host", gitServer.Spec.GitHost)
 
 	access := r.access(gitServer)
 
-	creds, err := access.Credentials(ctx)
-	if err != nil {
+	if gitServer.Spec.GitProvider == codebaseApi.GitProviderGithub && access.Mode() == codebaseApi.GitServerModeSSH {
+		return errGitHubRequiresSecretRef
+	}
+
+	if gitServer.Spec.GitProvider == codebaseApi.GitProviderGerrit && access.Mode() == codebaseApi.GitServerModeHTTPS {
+		return errGerritRequiresNameSSHKeySecret
+	}
+
+	if err := access.CheckSecret(ctx); err != nil {
 		return err
 	}
 
@@ -207,6 +225,11 @@ func (r *ReconcileGitServer) checkConnectionToGitServer(ctx context.Context, git
 		log.Info("GitServer uses HTTPS. Skipping connection check to git server")
 
 		return nil
+	}
+
+	creds, err := access.Credentials(ctx)
+	if err != nil {
+		return err
 	}
 
 	sshData := creds.SSH

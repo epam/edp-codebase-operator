@@ -3,7 +3,6 @@ package chain
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"regexp"
 	"testing"
@@ -19,6 +18,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
@@ -436,7 +436,7 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 			wantErr: require.NoError,
 		},
 		{
-			name: "success - no webhook secret token",
+			name: "no webhook secret: no webhook is created",
 			codebase: &codebaseApi.Codebase{
 				ObjectMeta: metaV1.ObjectMeta{
 					Namespace:       namespace,
@@ -491,7 +491,8 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 				GETResponder := httpmock.NewStringResponder(http.StatusOK, "")
 				httpmock.RegisterRegexpResponder(http.MethodGet, fakeUrlRegexp, GETResponder)
 			},
-			wantErr: require.NoError,
+			wantErr:     require.Error,
+			errContains: "GitServer secret test-secret has no value for required keys: secretString",
 		},
 		{
 			name: "success - webhook already exists",
@@ -740,7 +741,8 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-secret",
 					},
 					Data: map[string][]byte{
-						util.GitServerSecretTokenField: []byte("test-token"),
+						util.GitServerSecretTokenField:         []byte("test-token"),
+						util.GitServerSecretWebhookSecretField: []byte("test-webhook-secret"),
 					},
 				},
 				fakeIngress(gitserver.GenerateIngressName("test-git-server"), "fake.gitlab.com"),
@@ -788,7 +790,8 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-secret",
 					},
 					Data: map[string][]byte{
-						util.GitServerSecretTokenField: []byte("test-token"),
+						util.GitServerSecretTokenField:         []byte("test-token"),
+						util.GitServerSecretWebhookSecretField: []byte("test-webhook-secret"),
 					},
 				},
 				&networkingV1.Ingress{
@@ -841,7 +844,8 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-secret",
 					},
 					Data: map[string][]byte{
-						util.GitServerSecretTokenField: []byte("test-token"),
+						util.GitServerSecretTokenField:         []byte("test-token"),
+						util.GitServerSecretWebhookSecretField: []byte("test-webhook-secret"),
 					},
 				},
 			},
@@ -886,7 +890,8 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-secret",
 					},
 					Data: map[string][]byte{
-						util.GitServerSecretTokenField: []byte("test-token"),
+						util.GitServerSecretTokenField:         []byte("test-token"),
+						util.GitServerSecretWebhookSecretField: []byte("test-webhook-secret"),
 					},
 				},
 				&gatewayv1.HTTPRoute{
@@ -940,7 +945,8 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-secret",
 					},
 					Data: map[string][]byte{
-						util.GitServerSecretTokenField: []byte("test-token"),
+						util.GitServerSecretTokenField:         []byte("test-token"),
+						util.GitServerSecretWebhookSecretField: []byte("test-webhook-secret"),
 					},
 				},
 			},
@@ -987,7 +993,7 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 			},
 			responder:   func(t *testing.T) {},
 			wantErr:     require.Error,
-			errContains: fmt.Sprintf("failed to get %s field", util.GitServerSecretTokenField),
+			errContains: "GitServer secret test-secret has no value for required keys: token",
 		},
 		{
 			name: "failed to get secret",
@@ -1022,7 +1028,7 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 			},
 			responder:   func(t *testing.T) {},
 			wantErr:     require.Error,
-			errContains: "failed to get test-secret",
+			errContains: "failed to get GitServer secret test-secret",
 		},
 		{
 			name: "git server not found",
@@ -1056,6 +1062,19 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 				WithScheme(schema).
 				WithObjects(tt.k8sObjects...).
 				WithStatusSubresource(tt.k8sObjects...).
+				WithInterceptorFuncs(interceptor.Funcs{
+					Update: func(
+						ctx context.Context,
+						c client.WithWatch,
+						obj client.Object,
+						opts ...client.UpdateOption,
+					) error {
+						_, isSecret := obj.(*coreV1.Secret)
+						assert.False(t, isSecret, "the webhook step must not write the secret")
+
+						return c.Update(ctx, obj, opts...)
+					},
+				}).
 				Build()
 			s := NewPutWebHook(k8sClient, restyClient)
 

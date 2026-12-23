@@ -17,6 +17,8 @@ type transport interface {
 	repositoryURL(gitURLPath string) string
 	gitConfig(secret *corev1.Secret) gitproviderv2.Config
 	ssh(secret *corev1.Secret) SSH
+	requiredKeys() []string
+	requiredGitKeys() []string
 }
 
 // Git user: the secret username. The id_rsa key and the SSH fields of the GitServer are not read.
@@ -37,6 +39,14 @@ func (m httpsTransport) gitConfig(secret *corev1.Secret) gitproviderv2.Config {
 
 func (httpsTransport) ssh(*corev1.Secret) SSH {
 	return SSH{}
+}
+
+func (m httpsTransport) requiredKeys() []string {
+	return append(m.requiredGitKeys(), util.GitServerSecretWebhookSecretField)
+}
+
+func (httpsTransport) requiredGitKeys() []string {
+	return []string{util.GitServerSecretTokenField, util.GitServerSecretUserNameField}
 }
 
 // Git user: spec.gitUser. The secret username and token are not used for Git.
@@ -69,6 +79,18 @@ func (m sshTransport) ssh(secret *corev1.Secret) SSH {
 		User: m.gitServer.Spec.GitUser,
 		Key:  string(secret.Data[util.PrivateSShKeyName]),
 	}
+}
+
+func (sshTransport) requiredKeys() []string {
+	return []string{
+		util.GitServerSecretTokenField,
+		util.GitServerSecretWebhookSecretField,
+		util.PrivateSShKeyName,
+	}
+}
+
+func (sshTransport) requiredGitKeys() []string {
+	return nil
 }
 
 func (m sshTransport) host() string {

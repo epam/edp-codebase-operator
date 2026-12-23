@@ -64,6 +64,7 @@ type GitServerSpec struct {
 
 	// NameSshKeySecret is the name of the Kubernetes secret containing Git repository credentials.
 	// Git operations use SSH only, with the user from gitUser.
+	// Not supported with gitProvider github: use secretRef.
 	// Exactly one of secretRef and nameSshKeySecret must be set.
 	// Required keys:
 	//   - token: Git provider access token, used as the API token
