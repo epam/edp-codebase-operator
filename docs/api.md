@@ -1290,6 +1290,8 @@ GitServer is the Schema for the gitservers API.
         <td>object</td>
         <td>
           GitServerSpec defines the desired state of GitServer.<br/>
+          <br/>
+            <i>Validations</i>:<li>has(self.secretRef) != has(self.nameSshKeySecret): exactly one of secretRef and nameSshKeySecret must be set</li><li>!has(self.secretRef) || !has(self.gitProvider) || self.gitProvider != 'gerrit': secretRef is not supported with gitProvider gerrit: use nameSshKeySecret</li>
         </td>
         <td>false</td>
       </tr><tr>
@@ -1336,32 +1338,6 @@ GitServerSpec defines the desired state of GitServer.
         </td>
         <td>true</td>
       </tr><tr>
-        <td><b>nameSshKeySecret</b></td>
-        <td>string</td>
-        <td>
-          NameSshKeySecret is the name of the Kubernetes secret containing Git repository credentials.
-Required keys:
-  - token: Git provider access token (required)
-Optional keys:
-  - id_rsa: SSH private key for Git operations over SSH
-  - secretString: Webhook secret for validating webhook requests
-  - username: Git username to override the default GitUser
-For Gerrit provider, only id_rsa key is required and used.
-When id_rsa is present the operator connects over SSH and verifies the server's
-host key against the operator's ssh-known-hosts ConfigMap; hosts other than
-github.com, gitlab.com, bitbucket.org and ssh.bitbucket.org must be added there first.<br/>
-        </td>
-        <td>true</td>
-      </tr><tr>
-        <td><b>sshPort</b></td>
-        <td>integer</td>
-        <td>
-          <br/>
-          <br/>
-            <i>Format</i>: int32<br/>
-        </td>
-        <td>true</td>
-      </tr><tr>
         <td><b>gitProvider</b></td>
         <td>enum</td>
         <td>
@@ -1375,9 +1351,42 @@ github.com, gitlab.com, bitbucket.org and ssh.bitbucket.org must be added there 
         <td><b>gitUser</b></td>
         <td>string</td>
         <td>
-          GitUser is a user name for git server.<br/>
+          GitUser is a user name for git server.
+Not used with secretRef.<br/>
           <br/>
             <i>Default</i>: git<br/>
+        </td>
+        <td>false</td>
+      </tr><tr>
+        <td><b>nameSshKeySecret</b></td>
+        <td>string</td>
+        <td>
+          NameSshKeySecret is the name of the Kubernetes secret containing Git repository credentials.
+Exactly one of secretRef and nameSshKeySecret must be set.
+Required keys:
+  - token: Git provider access token (required)
+Optional keys:
+  - id_rsa: SSH private key for Git operations over SSH
+  - secretString: Webhook secret for validating webhook requests
+  - username: Git user for HTTPS
+For Gerrit provider, only id_rsa key is required and used.
+When id_rsa is present the operator connects over SSH and verifies the server's
+host key against the operator's ssh-known-hosts ConfigMap; hosts other than
+github.com, gitlab.com, bitbucket.org and ssh.bitbucket.org must be added there first.<br/>
+        </td>
+        <td>false</td>
+      </tr><tr>
+        <td><b><a href="#gitserverspecsecretref">secretRef</a></b></td>
+        <td>object</td>
+        <td>
+          SecretRef references the GitServer secret in the namespace of the GitServer.
+Git operations use HTTPS only; the id_rsa key is ignored.
+Not supported with gitProvider gerrit: use nameSshKeySecret.
+Exactly one of secretRef and nameSshKeySecret must be set.
+Required keys:
+  - token: Git provider access token, used as the HTTPS Git password and the API token
+  - username: Git user for HTTPS
+  - secretString: Webhook secret for validating webhook requests<br/>
         </td>
         <td>false</td>
       </tr><tr>
@@ -1385,6 +1394,16 @@ github.com, gitlab.com, bitbucket.org and ssh.bitbucket.org must be added there 
         <td>boolean</td>
         <td>
           SkipWebhookSSLVerification is a flag to skip webhook tls verification.<br/>
+        </td>
+        <td>false</td>
+      </tr><tr>
+        <td><b>sshPort</b></td>
+        <td>integer</td>
+        <td>
+          SshPort is the SSH port of the git server.
+Not used with secretRef.<br/>
+          <br/>
+            <i>Format</i>: int32<br/>
         </td>
         <td>false</td>
       </tr><tr>
@@ -1405,6 +1424,40 @@ is used instead of Tekton, or when webhook endpoints are managed externally.<br/
 If not set, a new EventListener and Ingress will be created and used for webhooks.<br/>
         </td>
         <td>false</td>
+      </tr></tbody>
+</table>
+
+
+### GitServer.spec.secretRef
+<sup><sup>[↩ Parent](#gitserverspec)</sup></sup>
+
+
+
+SecretRef references the GitServer secret in the namespace of the GitServer.
+Git operations use HTTPS only; the id_rsa key is ignored.
+Not supported with gitProvider gerrit: use nameSshKeySecret.
+Exactly one of secretRef and nameSshKeySecret must be set.
+Required keys:
+  - token: Git provider access token, used as the HTTPS Git password and the API token
+  - username: Git user for HTTPS
+  - secretString: Webhook secret for validating webhook requests
+
+<table>
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Type</th>
+            <th>Description</th>
+            <th>Required</th>
+        </tr>
+    </thead>
+    <tbody><tr>
+        <td><b>name</b></td>
+        <td>string</td>
+        <td>
+          Name of the Secret.<br/>
+        </td>
+        <td>true</td>
       </tr></tbody>
 </table>
 
