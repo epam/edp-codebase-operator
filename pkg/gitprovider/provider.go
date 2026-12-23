@@ -113,9 +113,13 @@ func NewGitProjectProvider(gitServer *codebaseApi.GitServer, token string) (GitP
 	return NewProvider(gitServer, resty.New(), token)
 }
 
-// GetGitProviderAPIURL returns git server url with protocol.
 func GetGitProviderAPIURL(gitServer *codebaseApi.GitServer) string {
+	if gitServer.Spec.GitProvider == codebaseApi.GitProviderBitbucket {
+		return "https://api.bitbucket.org/2.0"
+	}
+
 	url := util.GetHostWithProtocol(gitServer.Spec.GitHost)
+	port := gitServer.Spec.HttpsPort
 
 	if gitServer.Spec.GitProvider == codebaseApi.GitProviderGithub {
 		// GitHub API url is different for enterprise and other versions
@@ -125,15 +129,15 @@ func GetGitProviderAPIURL(gitServer *codebaseApi.GitServer) string {
 			return "https://api.github.com"
 		}
 
-		url = fmt.Sprintf("%s/api/v3", url)
+		if port != 0 && port != 443 {
+			url = fmt.Sprintf("%s:%d", url, port)
+		}
+
+		return url + "/api/v3"
 	}
 
-	if gitServer.Spec.GitProvider == codebaseApi.GitProviderBitbucket {
-		return "https://api.bitbucket.org/2.0"
-	}
-
-	if gitServer.Spec.HttpsPort != 0 {
-		url = fmt.Sprintf("%s:%d", url, gitServer.Spec.HttpsPort)
+	if port != 0 {
+		url = fmt.Sprintf("%s:%d", url, port)
 	}
 
 	return url
