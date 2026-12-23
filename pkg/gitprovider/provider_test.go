@@ -87,17 +87,51 @@ func Test_getGitProviderAPIURL(t *testing.T) {
 			want: "https://gitlab.com:8443",
 		},
 		{
+			name: "gitlab host with port 443",
+			gitServer: &codebaseApi.GitServer{
+				Spec: codebaseApi.GitServerSpec{
+					GitHost:     "gitlab.com",
+					HttpsPort:   443,
+					GitProvider: codebaseApi.GitProviderGitlab,
+				},
+			},
+			want: "https://gitlab.com:443",
+		},
+		{
 			name: "github host",
 			gitServer: &codebaseApi.GitServer{
 				Spec: codebaseApi.GitServerSpec{
 					GitHost:     "github.com",
+					HttpsPort:   443,
 					GitProvider: codebaseApi.GitProviderGithub,
 				},
 			},
 			want: "https://api.github.com",
 		},
 		{
-			name: "github Enterprise host",
+			name: "github Enterprise host with port 443",
+			gitServer: &codebaseApi.GitServer{
+				Spec: codebaseApi.GitServerSpec{
+					GitHost:     "company.github.com",
+					HttpsPort:   443,
+					GitProvider: codebaseApi.GitProviderGithub,
+				},
+			},
+			want: "https://company.github.com/api/v3",
+		},
+		{
+			name: "github Enterprise host with another port",
+			gitServer: &codebaseApi.GitServer{
+				Spec: codebaseApi.GitServerSpec{
+					GitHost:     "company.github.com",
+					HttpsPort:   8443,
+					GitProvider: codebaseApi.GitProviderGithub,
+				},
+			},
+			want: "https://company.github.com:8443/api/v3",
+		},
+		{
+			name: "github Enterprise host without port",
 			gitServer: &codebaseApi.GitServer{
 				Spec: codebaseApi.GitServerSpec{
 					GitHost:     "company.github.com",
