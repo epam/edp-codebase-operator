@@ -18,6 +18,20 @@ var (
 	protocolRegexp = regexp.MustCompile(`^(https://)|^(http://)`)
 )
 
+// URLUserInfo takes all up to the last "@": git accepts, and prints, a password with an unencoded "/" or space.
+func URLUserInfo(rawURL string) string {
+	_, rest, found := strings.Cut(rawURL, "://")
+	if !found {
+		return ""
+	}
+
+	return rest[:strings.LastIndex(rest, "@")+1]
+}
+
+func RedactURL(rawURL string) string {
+	return strings.Replace(rawURL, URLUserInfo(rawURL), "", 1)
+}
+
 func TrimGitFromURL(url string) string {
 	for strings.HasSuffix(url, CrSuffixGit) {
 		url = strings.TrimSuffix(url, CrSuffixGit)
@@ -59,8 +73,25 @@ func tryGetRepoUrl(spec *codebaseApi.CodebaseSpec) (string, error) {
 	return spec.Repository.Url, nil
 }
 
+func CloneSourceURL(c *codebaseApi.Codebase) string {
+	if c.Spec.Repository == nil {
+		return ""
+	}
+
+	return c.Spec.Repository.Url
+}
+
+// The error does not hold the URL: it can hold credentials.
+func CheckCloneSourceURL(c *codebaseApi.Codebase) error {
+	if c.Spec.Strategy != codebaseApi.Clone || protocolRegexp.MatchString(CloneSourceURL(c)) {
+		return nil
+	}
+
+	return errors.New("spec.repository.url must start with http:// or https://")
+}
+
 func BuildTemplateRepoUrl(spec *codebaseApi.CodebaseSpec) string {
-	log.Info("Start building repo url", "base url", GithubDomain, "spec", spec)
+	log.Info("Start building repo url", "base url", GithubDomain)
 
 	repo := strings.ToLower(fmt.Sprintf("tmpl-%v-%v-%v", spec.Lang, spec.BuildTool, spec.Framework))
 

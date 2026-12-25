@@ -62,7 +62,7 @@ func (h *PutProject) ServeRequest(ctx context.Context, codebase *codebaseApi.Cod
 		return nil
 	}
 
-	log.Info("Start putting project", "spec", codebase.Spec)
+	log.Info("Start putting project", "strategy", codebase.Spec.Strategy)
 
 	err := setIntermediateSuccessFields(ctx, h.k8sClient, codebase, codebaseApi.RepositoryProvisioning)
 	if err != nil {
@@ -639,6 +639,11 @@ func (h *PutProject) setDefaultBranch(
 }
 
 func (h *PutProject) sourceGit(ctx context.Context, codebase *codebaseApi.Codebase) (gitproviderv2.Git, error) {
+	// The validation webhook can be off.
+	if err := util.CheckCloneSourceURL(codebase); err != nil {
+		return nil, fmt.Errorf("codebase %s: %w", codebase.Name, err)
+	}
+
 	username, password, _, err := codebaseutil.GetRepositoryCredentialsIfExists(ctx, codebase, h.k8sClient)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get repository credentials for project provisioning: %w", err)
@@ -653,7 +658,7 @@ func (*PutProject) tryToCloneRepo(
 	repoUrl string,
 	repoContext *GitRepositoryContext,
 ) error {
-	log := ctrl.LoggerFrom(ctx).WithValues("dest", repoContext.WorkDir, "repoUrl", repoUrl)
+	log := ctrl.LoggerFrom(ctx).WithValues("dest", repoContext.WorkDir, "repoUrl", util.RedactURL(repoUrl))
 
 	log.Info("Start cloning repository")
 

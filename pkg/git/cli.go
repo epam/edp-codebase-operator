@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -25,6 +26,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 
 	"github.com/epam/edp-codebase-operator/v2/pkg/sshhostkey"
+	"github.com/epam/edp-codebase-operator/v2/pkg/util"
 )
 
 const (
@@ -133,7 +135,7 @@ func NewCLIGitProvider(cfg Config) *CLIGitProvider {
 //     before the call. git refuses to clone into a non-empty directory. An empty directory that existed
 //     before the call is emptied and kept.
 func (p *CLIGitProvider) Clone(ctx context.Context, repoURL, destination string) error {
-	log := ctrl.LoggerFrom(ctx).WithValues("repository", repoURL, "destination", destination)
+	log := ctrl.LoggerFrom(ctx).WithValues("repository", util.RedactURL(repoURL), "destination", destination)
 	log.Info("Cloning repository with git CLI")
 
 	state, err := inspectDestination(destination)
@@ -592,7 +594,7 @@ func (p *CLIGitProvider) run(
 			output += tail.String()
 		}
 
-		err = cliError(err, p.redact(output))
+		err = cliError(err, p.redact(redactArgURLs(output, args)))
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			err = fmt.Errorf("%w: %w", ctxErr, err)
 		}
@@ -739,6 +741,19 @@ func cliError(err error, output string) error {
 	return fmt.Errorf("%w: %w", keyErr, base)
 }
 
+// A user-info with a "/" or a space does not match: redactArgURLs removes it.
+var urlUserInfoRegexp = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^/\s]*@`)
+
+func redactArgURLs(output string, args []string) string {
+	for _, arg := range args {
+		if strings.HasPrefix(arg, "http") {
+			output = strings.ReplaceAll(output, util.URLUserInfo(arg), "")
+		}
+	}
+
+	return output
+}
+
 func truncate(s string, limit int) string {
 	if len(s) <= limit {
 		return s
@@ -748,6 +763,8 @@ func truncate(s string, limit int) string {
 }
 
 func (p *CLIGitProvider) redact(s string) string {
+	s = urlUserInfoRegexp.ReplaceAllString(s, "$1")
+
 	secrets := p.secrets()
 	if len(secrets) == 0 {
 		return s

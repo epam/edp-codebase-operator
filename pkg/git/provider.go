@@ -16,6 +16,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 
 	"github.com/epam/edp-codebase-operator/v2/pkg/sshhostkey"
+	"github.com/epam/edp-codebase-operator/v2/pkg/util"
 )
 
 const (
@@ -289,7 +290,7 @@ func (p *GitProvider) Init(ctx context.Context, directory string) error {
 
 // AddRemoteLink adds or updates the remote origin URL.
 func (p *GitProvider) AddRemoteLink(ctx context.Context, directory, remoteURL string) error {
-	log := ctrl.LoggerFrom(ctx).WithValues("directory", directory, "remoteURL", remoteURL)
+	log := ctrl.LoggerFrom(ctx).WithValues("directory", directory, "remoteURL", util.RedactURL(remoteURL))
 	log.Info("Adding remote link")
 
 	repo, err := git.PlainOpen(directory)
