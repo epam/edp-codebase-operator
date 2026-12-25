@@ -75,6 +75,10 @@ func (r *CodebaseValidationWebhook) ValidateCreate(
 		return nil, fmt.Errorf("codebase %s is invalid: %w", createdCodebase.Name, err)
 	}
 
+	if err = util.CheckCloneSourceURL(createdCodebase); err != nil {
+		return nil, fmt.Errorf("codebase %s is invalid: %w", createdCodebase.Name, err)
+	}
+
 	if util.TrimGitFromURL(createdCodebase.Spec.GitUrlPath) == "" {
 		return nil, fmt.Errorf("gitUrlPath %s is invalid", createdCodebase.Spec.GitUrlPath)
 	}
@@ -132,11 +136,27 @@ func (r *CodebaseValidationWebhook) ValidateUpdate(
 		return nil, fmt.Errorf("codebase %s is invalid: %w", updatedCodebase.Name, err)
 	}
 
+	if err = checkCloneSourceURLOnUpdate(oldObj, updatedCodebase); err != nil {
+		return nil, fmt.Errorf("codebase %s is invalid: %w", updatedCodebase.Name, err)
+	}
+
 	if err = checkResourceProtectionFromModificationOnUpdate(oldObj, newObj); err != nil {
 		return nil, err
 	}
 
 	return nil, nil
+}
+
+// A Codebase with a stored URL that the rule refuses must stay writable.
+// The ".git" suffix does not count: the operator rewrites it.
+func checkCloneSourceURLOnUpdate(oldObj runtime.Object, updated *v1.Codebase) error {
+	old, ok := oldObj.(*v1.Codebase)
+	if ok && old.Spec.Strategy == updated.Spec.Strategy &&
+		util.TrimGitFromURL(util.CloneSourceURL(old)) == util.TrimGitFromURL(util.CloneSourceURL(updated)) {
+		return nil
+	}
+
+	return util.CheckCloneSourceURL(updated)
 }
 
 // ValidateDelete is a webhook for validating the deleting of the Codebase CR.
