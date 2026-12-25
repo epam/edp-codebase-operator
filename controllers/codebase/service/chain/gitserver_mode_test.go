@@ -21,7 +21,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
-	gerritMocks "github.com/epam/edp-codebase-operator/v2/pkg/gerrit/mocks"
 	gitproviderv2 "github.com/epam/edp-codebase-operator/v2/pkg/git"
 	gitmocks "github.com/epam/edp-codebase-operator/v2/pkg/git/mocks"
 	"github.com/epam/edp-codebase-operator/v2/pkg/gitprovider"
@@ -173,7 +172,7 @@ func TestPutProject_ServeRequest_GitServerMode(t *testing.T) {
 				return api, nil
 			}
 
-			h := NewPutProject(k8sClient, gerritMocks.NewMockClient(t), nil, apiFactory, gitFactory)
+			h := NewPutProject(k8sClient, nil, apiFactory, gitFactory)
 
 			require.NoError(t, h.ServeRequest(ctrl.LoggerInto(context.Background(), logr.Discard()), codebase))
 
@@ -219,7 +218,6 @@ func TestPutProject_ServeRequest_NameSshKeySecretEmptyToken(t *testing.T) {
 
 	h := NewPutProject(
 		k8sClient,
-		gerritMocks.NewMockClient(t),
 		nil,
 		func(*codebaseApi.GitServer, string) (gitprovider.GitProjectProvider, error) {
 			t.Error("API client built with an empty token")

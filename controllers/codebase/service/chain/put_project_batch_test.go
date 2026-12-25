@@ -21,7 +21,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
-	gerritMocks "github.com/epam/edp-codebase-operator/v2/pkg/gerrit/mocks"
 	gitproviderv2 "github.com/epam/edp-codebase-operator/v2/pkg/git"
 	"github.com/epam/edp-codebase-operator/v2/pkg/git/gittest"
 	"github.com/epam/edp-codebase-operator/v2/pkg/gitprovider"
@@ -101,7 +100,6 @@ func newBatchedClone(t *testing.T) *batchedClone {
 
 	c.handler = NewPutProject(
 		c.k8sClient,
-		gerritMocks.NewMockClient(t),
 		nil,
 		func(*codebaseApi.GitServer, string) (gitprovider.GitProjectProvider, error) { return c.api, nil },
 		gitproviderv2.NewGitProviderFactory,

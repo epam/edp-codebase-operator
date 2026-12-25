@@ -17,7 +17,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
-	gerritMocks "github.com/epam/edp-codebase-operator/v2/pkg/gerrit/mocks"
 	gitproviderv2 "github.com/epam/edp-codebase-operator/v2/pkg/git"
 	gitmocks "github.com/epam/edp-codebase-operator/v2/pkg/git/mocks"
 	"github.com/epam/edp-codebase-operator/v2/pkg/gitprovider"
@@ -126,7 +125,7 @@ func TestPutProject_ServeRequest_GitHubApp(t *testing.T) {
 			}
 			gitFactory := func(gitproviderv2.Config) gitproviderv2.Git { return git }
 
-			err := NewPutProject(k8sClient, gerritMocks.NewMockClient(t), nil, apiFactory, gitFactory).
+			err := NewPutProject(k8sClient, nil, apiFactory, gitFactory).
 				ServeRequest(ctrl.LoggerInto(context.Background(), logr.Discard()), codebase)
 
 			calls := httpmock.GetCallCountInfo()

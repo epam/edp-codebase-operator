@@ -29,8 +29,13 @@ const (
 	upgradeGuideURL = "https://docs.kuberocketci.io/docs/operator-guide/upgrade/upgrade-krci-3.18"
 )
 
-var errGitHubRequiresSecretRef = errors.New(
-	"GitHub requires a GitHub App: set secretRef instead of nameSshKeySecret, see " + upgradeGuideURL,
+var (
+	errGitHubRequiresSecretRef = errors.New(
+		"GitHub requires a GitHub App: set secretRef instead of nameSshKeySecret, see " + upgradeGuideURL,
+	)
+	errGerritRequiresSecretRef = errors.New(
+		"HTTPS is required for Gerrit: set secretRef instead of nameSshKeySecret, see " + upgradeGuideURL,
+	)
 )
 
 func NewReconcileGitServer(c client.Client) *ReconcileGitServer {
@@ -140,7 +145,7 @@ func (r *ReconcileGitServer) Reconcile(ctx context.Context, request reconcile.Re
 	}, nil
 }
 
-// ensureSecretOwnership makes a legacy GitServer the controller owner of its secret so
+// ensureSecretOwnership makes a GitServer with nameSshKeySecret the controller owner of its secret so
 // that Kubernetes garbage-collects the Secret when the GitServer is deleted, regardless of the
 // deletion path (portal UI, kubectl, CLI).
 // The secret of a GitServer with secretRef can hold values that a user wrote by hand and that
@@ -203,8 +208,13 @@ func (r *ReconcileGitServer) checkGitServer(ctx context.Context, gitServer *code
 
 	access := r.access(gitServer)
 
-	if gitServer.Spec.GitProvider == codebaseApi.GitProviderGithub && access.Mode() == codebaseApi.GitServerModeSSH {
-		return errGitHubRequiresSecretRef
+	if access.Mode() == codebaseApi.GitServerModeSSH {
+		switch gitServer.Spec.GitProvider {
+		case codebaseApi.GitProviderGithub:
+			return errGitHubRequiresSecretRef
+		case codebaseApi.GitProviderGerrit:
+			return errGerritRequiresSecretRef
+		}
 	}
 
 	if err := access.CheckSecret(ctx); err != nil {
@@ -225,12 +235,6 @@ func (r *ReconcileGitServer) checkGitServer(ctx context.Context, gitServer *code
 	sshData := creds.SSH
 
 	log.Info("Data from request is extracted", "host", sshData.Host, "port", sshData.Port)
-
-	if sshData.Key == "" {
-		log.Info("SSH key is empty. Skipping connection check to git server")
-
-		return nil
-	}
 
 	if err = checkGitServerConnection(sshData, log); err != nil {
 		return fmt.Errorf("failed to establish connection to Git Server %s: %w", sshData.Host, err)

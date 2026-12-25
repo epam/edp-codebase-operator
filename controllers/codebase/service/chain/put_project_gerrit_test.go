@@ -24,7 +24,6 @@ import (
 
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
 	"github.com/epam/edp-codebase-operator/v2/pkg/gerrit"
-	gerritMocks "github.com/epam/edp-codebase-operator/v2/pkg/gerrit/mocks"
 	gitproviderv2 "github.com/epam/edp-codebase-operator/v2/pkg/git"
 	"github.com/epam/edp-codebase-operator/v2/pkg/git/gittest"
 	"github.com/epam/edp-codebase-operator/v2/pkg/gitprovider"
@@ -178,7 +177,7 @@ type gerritCodebase struct {
 	handler   *PutProject
 }
 
-// The SSH client of Gerrit and the API client of the other Git providers fail the test on each call.
+// The API client of the other Git providers fails the test on each call.
 func newGerritCodebase(t *testing.T, strategy codebaseApi.Strategy) *gerritCodebase {
 	t.Helper()
 	t.Setenv(util.WorkDirEnv, t.TempDir())
@@ -217,7 +216,6 @@ func newGerritCodebase(t *testing.T, strategy codebaseApi.Strategy) *gerritCodeb
 
 	c.handler = NewPutProject(
 		c.k8sClient,
-		gerritMocks.NewMockClient(t),
 		gerrit.NewRESTClient(resty.NewWithClient(g.srv.Client())),
 		func(*codebaseApi.GitServer, string) (gitprovider.GitProjectProvider, error) {
 			return mocks.NewMockGitProjectProvider(t), nil

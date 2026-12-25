@@ -16,9 +16,6 @@ packages:
   github.com/epam/edp-codebase-operator/v2/pkg/client/jira:
     interfaces:
       Client:
-  github.com/epam/edp-codebase-operator/v2/pkg/gerrit:
-    interfaces:
-      Client:
   github.com/epam/edp-codebase-operator/v2/pkg/git:
     interfaces:
       Git:

@@ -65,7 +65,7 @@ controllers/<resource>/
 pkg/gitprovider/           — Per-provider adapters: github.go, gitlab.go, bitbucket.go
                              Factory: NewProvider() dispatches on GitServer.Spec.GitProvider
 pkg/client/jira/           — Jira REST client (go-jira wrapper + mockable Client interface)
-pkg/gerrit/                — Gerrit projects: REST client for a GitServer with secretRef, SSH client for nameSshKeySecret
+pkg/gerrit/                — Gerrit projects: REST client
 pkg/gitaccess/             — Resolves a GitServer to its secret name, mode, repository URL, Git client and credentials. Get these from it; do not read spec.secretRef, spec.nameSshKeySecret or the secret keys elsewhere
 pkg/git/                   — Git provider + factory (supports SSH/HTTPS auth): clone, push, fetch, checkout, commit run the git binary; ref, init and packless remote operations use go-git. BatchPusher (batch_push.go) copies a whole repository in pushes under a size limit; call it through gitaccess Access.PushRepository
 pkg/git/gittest/           — TLS server with the Git HTTP backend, for tests only
@@ -97,7 +97,7 @@ Deletion runs a shorter chain: `DeleteWebHook` → `Cleaner`.
 
 ### Multi-provider Git logic
 
-`pkg/gitprovider/NewProvider()` dispatches on `GitServer.Spec.GitProvider` (`github`, `gitlab`, `bitbucket`). GitHub and GitLab use resty REST; Bitbucket uses an oapi-codegen client in `pkg/gitprovider/bitbucket/generated/`. When adding provider-specific behaviour, implement the `GitProvider` / `GitProjectProvider` / `GitWebHookProvider` interfaces and wire them into the factory. Gerrit is outside the factory: `pkg/gerrit` manages its projects, over REST with `secretRef` and over SSH with `nameSshKeySecret`.
+`pkg/gitprovider/NewProvider()` dispatches on `GitServer.Spec.GitProvider` (`github`, `gitlab`, `bitbucket`). GitHub and GitLab use resty REST; Bitbucket uses an oapi-codegen client in `pkg/gitprovider/bitbucket/generated/`. When adding provider-specific behaviour, implement the `GitProvider` / `GitProjectProvider` / `GitWebHookProvider` interfaces and wire them into the factory. Gerrit is outside the factory: `pkg/gerrit` manages its projects, over REST.
 
 ### Admission webhooks
 
