@@ -32,7 +32,6 @@ type GitServerSecretRef struct {
 }
 
 // GitServerSpec defines the desired state of GitServer.
-// +kubebuilder:validation:XValidation:rule="has(self.secretRef) != has(self.nameSshKeySecret)",message="exactly one of secretRef and nameSshKeySecret must be set"
 type GitServerSpec struct {
 	GitHost string `json:"gitHost"`
 
@@ -52,7 +51,8 @@ type GitServerSpec struct {
 
 	// SecretRef references the GitServer secret in the namespace of the GitServer.
 	// Git operations use HTTPS only; the id_rsa key is ignored.
-	// Exactly one of secretRef and nameSshKeySecret must be set.
+	// secretRef wins when nameSshKeySecret is also set.
+	// A GitServer needs secretRef or nameSshKeySecret: with neither, its status has an error.
 	// Required keys:
 	//   - token: Git provider access token, used as the HTTPS Git password and the API token
 	//   - username: Git user for HTTPS
@@ -63,7 +63,8 @@ type GitServerSpec struct {
 	// NameSshKeySecret is the name of the Kubernetes secret containing Git repository credentials.
 	// Git operations use SSH only, with the user from gitUser.
 	// Not supported with gitProvider github and gerrit: use secretRef.
-	// Exactly one of secretRef and nameSshKeySecret must be set.
+	// Not read when secretRef is set.
+	// A GitServer needs secretRef or nameSshKeySecret: with neither, its status has an error.
 	// Required keys:
 	//   - token: Git provider access token, used as the API token
 	//   - id_rsa: SSH private key for Git operations
@@ -146,7 +147,6 @@ type GitServer struct {
 	Status GitServerStatus `json:"status,omitempty"`
 }
 
-// The API server guarantees that exactly one of secretRef and nameSshKeySecret is set.
 func (in *GitServer) GetSecretNameAndMode() (name string, mode GitServerMode) {
 	if in.Spec.SecretRef != nil {
 		return in.Spec.SecretRef.Name, GitServerModeHTTPS

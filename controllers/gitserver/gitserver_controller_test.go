@@ -799,32 +799,95 @@ func TestReconcileGitServer_Reconcile_RequiredSecretKeys(t *testing.T) {
 	}
 }
 
-func TestReconcileGitServer_Reconcile_GitHubRequiresSecretRef(t *testing.T) {
+func TestReconcileGitServer_Reconcile_NoSecretRef(t *testing.T) {
 	t.Parallel()
 
-	gs := sshKeyGitServer(codebaseApi.GitProviderGithub)
-	secret := gitSecret(map[string]string{"token": "t", "secretString": "s", "id_rsa": testKey})
+	const (
+		github  = "GitServer has no secretRef: GitHub requires a GitHub App. "
+		gerrit  = "GitServer has no secretRef: HTTPS is required for Gerrit. "
+		action  = "Set spec.secretRef.name to the name of the GitServer secret.\n"
+		command = "Run:\n" +
+			`kubectl patch gitserver git-server -n namespace --type merge -p '{"spec":{"secretRef":{"name":"git-secret"}}}'` +
+			"\n"
+		keys       = "The secret must have the keys token, username and secretString. "
+		githubKeys = "The secret must come from a GitHub App and have the keys token, username and secretString. "
+		guide      = "See https://docs.kuberocketci.io/docs/operator-guide/upgrade/upgrade-krci-3.18"
+	)
 
-	got := reconcileGitServer(t, newGitServerClient(t, gs, secret), gs)
+	tests := []struct {
+		name             string
+		provider         string
+		nameSSHKeySecret string
+		wantError        string
+	}{
+		{
+			name:             "github: nameSshKeySecret",
+			provider:         codebaseApi.GitProviderGithub,
+			nameSSHKeySecret: "git-secret",
+			wantError:        github + command + githubKeys + guide,
+		},
+		{
+			name:             "gerrit: nameSshKeySecret",
+			provider:         codebaseApi.GitProviderGerrit,
+			nameSSHKeySecret: "git-secret",
+			wantError:        gerrit + command + keys + guide,
+		},
+		{
+			name:             "gerrit: nameSshKeySecret that is not safe in a shell command",
+			provider:         codebaseApi.GitProviderGerrit,
+			nameSSHKeySecret: `x'; kubectl delete ns default; '`,
+			wantError:        gerrit + action + keys + guide,
+		},
+		{
+			name:      "github: neither field",
+			provider:  codebaseApi.GitProviderGithub,
+			wantError: github + action + githubKeys + guide,
+		},
+		{
+			name:      "gerrit: neither field",
+			provider:  codebaseApi.GitProviderGerrit,
+			wantError: gerrit + action + keys + guide,
+		},
+		{
+			name:      "gitlab: neither field",
+			provider:  codebaseApi.GitProviderGitlab,
+			wantError: "GitServer has no secretRef. " + action + keys + guide,
+		},
+		{
+			name:      "bitbucket: neither field",
+			provider:  codebaseApi.GitProviderBitbucket,
+			wantError: "GitServer has no secretRef. " + action + keys + guide,
+		},
+	}
 
-	assert.Equal(t, "failed", got.Status.Status)
-	assert.False(t, got.Status.Connected)
-	assert.Equal(t, "GitHub requires a GitHub App: set secretRef instead of nameSshKeySecret, "+
-		"see https://docs.kuberocketci.io/docs/operator-guide/upgrade/upgrade-krci-3.18", got.Status.Error)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			gs := secretRefGitServer(tt.provider)
+			gs.Spec.SecretRef = nil
+			gs.Spec.NameSshKeySecret = tt.nameSSHKeySecret
+
+			got := reconcileGitServer(t, newGitServerClient(t, gs), gs)
+
+			assert.Equal(t, "failed", got.Status.Status)
+			assert.False(t, got.Status.Connected)
+			assert.Equal(t, tt.wantError, got.Status.Error)
+		})
+	}
 }
 
-func TestReconcileGitServer_Reconcile_GerritRequiresSecretRef(t *testing.T) {
+func TestReconcileGitServer_Reconcile_BothSecretFieldsUseSecretRef(t *testing.T) {
 	t.Parallel()
 
-	gs := sshKeyGitServer(codebaseApi.GitProviderGerrit)
-	secret := gitSecret(map[string]string{"token": "t", "username": "u", "secretString": "s", "id_rsa": testKey})
+	gs := secretRefGitServer(codebaseApi.GitProviderGithub)
+	gs.Spec.NameSshKeySecret = "absent-secret"
+	secret := gitSecret(map[string]string{"token": "t", "username": "u", "secretString": "s"})
 
 	got := reconcileGitServer(t, newGitServerClient(t, gs, secret), gs)
 
-	assert.Equal(t, "failed", got.Status.Status)
-	assert.False(t, got.Status.Connected)
-	assert.Equal(t, "HTTPS is required for Gerrit: set secretRef instead of nameSshKeySecret, "+
-		"see https://docs.kuberocketci.io/docs/operator-guide/upgrade/upgrade-krci-3.18", got.Status.Error)
+	assert.Empty(t, got.Status.Error)
+	assert.True(t, got.Status.Connected)
 }
 
 func TestReconcileGitServer_Reconcile_MissingSecret(t *testing.T) {
@@ -894,6 +957,16 @@ func TestReconcileGitServer_Reconcile_WritesOnlyOwnerReference(t *testing.T) {
 		wantError string
 	}{
 		{
+			name:      "refused github: secret without an owner",
+			gitServer: sshKeyGitServer(codebaseApi.GitProviderGithub),
+			wantError: "GitServer has no secretRef: GitHub requires a GitHub App",
+		},
+		{
+			name:      "refused gerrit: secret without an owner",
+			gitServer: sshKeyGitServer(codebaseApi.GitProviderGerrit),
+			wantError: "GitServer has no secretRef: HTTPS is required for Gerrit",
+		},
+		{
 			name:      "nameSshKeySecret: secret without an owner",
 			gitServer: legacy,
 			wantKinds: []string{"GitServer"},
@@ -932,7 +1005,11 @@ func TestReconcileGitServer_Reconcile_WritesOnlyOwnerReference(t *testing.T) {
 			cl := newGitServerClient(t, gs, secret)
 
 			got := reconcileGitServer(t, cl, gs)
-			require.Equal(t, tt.wantError, got.Status.Error)
+			if tt.wantError == "" {
+				require.Empty(t, got.Status.Error)
+			} else {
+				require.Contains(t, got.Status.Error, tt.wantError)
+			}
 
 			gotSecret := &corev1.Secret{}
 			require.NoError(t, cl.Get(context.Background(), client.ObjectKeyFromObject(secret), gotSecret))

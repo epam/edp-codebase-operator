@@ -2,7 +2,6 @@ package gitserver
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -31,17 +30,6 @@ import (
 const (
 	defaultRequeueTime = time.Second * 30
 	successRequeueTime = time.Minute * 30
-
-	upgradeGuideURL = "https://docs.kuberocketci.io/docs/operator-guide/upgrade/upgrade-krci-3.18"
-)
-
-var (
-	errGitHubRequiresSecretRef = errors.New(
-		"GitHub requires a GitHub App: set secretRef instead of nameSshKeySecret, see " + upgradeGuideURL,
-	)
-	errGerritRequiresSecretRef = errors.New(
-		"HTTPS is required for Gerrit: set secretRef instead of nameSshKeySecret, see " + upgradeGuideURL,
-	)
 )
 
 func NewReconcileGitServer(c client.Client) *ReconcileGitServer {
@@ -152,19 +140,6 @@ func (r *ReconcileGitServer) Reconcile(ctx context.Context, request reconcile.Re
 
 	oldStatus := instance.Status
 
-	if err := r.ensureSecretOwnership(ctx, instance); err != nil {
-		instance.Status.SetFailed(err.Error())
-		instance.Status.Connected = false
-
-		if statusErr := r.updateGitServerStatus(ctx, instance, oldStatus); statusErr != nil {
-			return reconcile.Result{}, statusErr
-		}
-
-		log.Error(err, "Failed to set owner reference on Git Server secret")
-
-		return reconcile.Result{RequeueAfter: defaultRequeueTime}, nil
-	}
-
 	if err := r.checkGitServer(ctx, instance); err != nil {
 		instance.Status.SetFailed(err.Error())
 		instance.Status.Connected = false
@@ -205,7 +180,7 @@ func (r *ReconcileGitServer) Reconcile(ctx context.Context, request reconcile.Re
 	}, nil
 }
 
-// ensureSecretOwnership makes a GitServer with nameSshKeySecret the controller owner of its secret so
+// ensureSecretOwnership makes an SSH GitServer the controller owner of its secret so
 // that Kubernetes garbage-collects the Secret when the GitServer is deleted, regardless of the
 // deletion path (portal UI, kubectl, CLI).
 // The secret of a GitServer with secretRef can hold values that a user wrote by hand and that
@@ -267,13 +242,12 @@ func (r *ReconcileGitServer) checkGitServer(ctx context.Context, gitServer *code
 
 	access := r.access(gitServer)
 
-	if access.Mode() == codebaseApi.GitServerModeSSH {
-		switch gitServer.Spec.GitProvider {
-		case codebaseApi.GitProviderGithub:
-			return errGitHubRequiresSecretRef
-		case codebaseApi.GitProviderGerrit:
-			return errGerritRequiresSecretRef
-		}
+	if err := secretRefError(gitServer, access); err != nil {
+		return err
+	}
+
+	if err := r.ensureSecretOwnership(ctx, gitServer); err != nil {
+		return err
 	}
 
 	if err := access.CheckSecret(ctx); err != nil {

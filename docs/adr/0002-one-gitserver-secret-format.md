@@ -1,6 +1,6 @@
 # One GitServer secret format; the platform only reads it
 
-A GitServer secret has one format for GitHub, GitLab, Bitbucket and Gerrit: `token` (the raw credential: HTTPS Git password and API token), `username` (the HTTPS Git user), `secretString` (webhook secret) and, on a legacy GitServer, `id_rsa`. With `secretRef` the required keys are `token`, `username` and `secretString`; with `nameSshKeySecret` they are `token`, `secretString` and `id_rsa`. A missing or empty required key is an error in the GitServer status. Whoever creates the secret writes every key; the operator writes no secret data. The secret is Opaque, carries the label `app.edp.epam.com/secret-type: repository`, and has a free name that every consumer resolves from the GitServer. The format takes effect in one release with no fallback and no format detection: existing secrets are rewritten as part of the upgrade.
+A GitServer secret has one format for GitHub, GitLab, Bitbucket and Gerrit: `token` (the raw credential: HTTPS Git password and API token), `username` (the HTTPS Git user), `secretString` (webhook secret) and, on a legacy GitServer, `id_rsa`. With `secretRef` the required keys are `token`, `username` and `secretString`; without `secretRef` they are `token`, `secretString` and `id_rsa`. A missing or empty required key is an error in the GitServer status. Whoever creates the secret writes every key; the operator writes no secret data. The secret is Opaque, carries the label `app.edp.epam.com/secret-type: repository`, and has a free name that every consumer resolves from the GitServer. The format takes effect in one release with no fallback and no format detection: existing secrets are rewritten as part of the upgrade.
 
 ## Considered options
 
@@ -19,7 +19,7 @@ A GitServer secret has one format for GitHub, GitLab, Bitbucket and Gerrit: `tok
 - `secretString` is set once. Rotation is not supported: the operator does not update a webhook that exists.
 - The portal generates `secretString` on create and keeps it on edit.
 - A GitHub install without a secret store has two writers: the user creates the secret with `username` and `secretString`, and an ExternalSecret with `creationPolicy: Merge` adds `token`.
-- The operator's only write to the secret is the owner reference. It is set only on a GitServer with `nameSshKeySecret`, when no controller owns the secret and no other GitServer names it. A delete of that GitServer deletes the secret.
+- The operator's only write to the secret is the owner reference. It is set only on a GitLab or Bitbucket GitServer with `nameSshKeySecret` and no `secretRef`, when no controller owns the secret and no other GitServer names it. A delete of that GitServer deletes the secret.
 - The operator never sets the owner reference on a GitServer with `secretRef`. A delete of that GitServer keeps the secret.
 - The operator does not remove an owner reference that exists, also not after a switch from `nameSshKeySecret` to `secretRef` with the same secret. A delete of the GitServer then deletes the secret. Remove the owner reference by hand to keep the secret.
 - A consumer reads `token` for each Git or API operation, from a mounted file or the Kubernetes API, and holds it no longer than 60 seconds before use. The `refreshInterval` of an ExternalSecret that mints an installation token is at most 30 minutes.

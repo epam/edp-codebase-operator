@@ -12,9 +12,9 @@ The field that names the GitServer secret selects the transport:
 | Field | Transport | Host key needed |
 |---|---|---|
 | `spec.secretRef` | HTTPS only. An `id_rsa` key in the secret is ignored | No |
-| `spec.nameSshKeySecret` | SSH only. The secret must contain `id_rsa` | Yes |
+| `spec.nameSshKeySecret`, without `spec.secretRef` | SSH only. The secret must contain `id_rsa` | Yes |
 
-The keys of the secret do not select the transport: a GitServer with
+The keys of the secret do not select the transport: a GitServer with only
 `nameSshKeySecret` and a secret without `id_rsa` does not fall back to HTTPS.
 GitHub and Gerrit GitServers need `secretRef`.
 
@@ -131,7 +131,7 @@ failure happens during a repository operation.
 Before upgrading, list the GitServers that use SSH:
 
 ```sh
-kubectl get gitservers -o json | jq -r '.items[] | select(.spec.nameSshKeySecret) |
+kubectl get gitservers -o json | jq -r '.items[] | select(.spec.nameSshKeySecret and (.spec.secretRef | not)) |
   "\(.metadata.name) \(.spec.gitHost):\(.spec.sshPort // 22) secret=\(.spec.nameSshKeySecret)"'
 ```
 

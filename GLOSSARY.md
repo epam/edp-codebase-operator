@@ -59,7 +59,7 @@ The one Secret a GitServer authenticates with. It holds `token` (the raw credent
 _Avoid_: SSH key secret, credentials secret
 
 **Legacy GitServer**:
-A GitLab or Bitbucket GitServer that names its secret with `nameSshKeySecret`. It always uses SSH for Git, with the user from `gitUser`. GitHub has no legacy GitServer: it connects through a GitHub App only. Gerrit has none: it connects over HTTPS only.
+A GitLab or Bitbucket GitServer with `nameSshKeySecret` and no `secretRef`. It always uses SSH for Git, with the user from `gitUser`. GitHub has no legacy GitServer: it connects through a GitHub App only. Gerrit has none: it connects over HTTPS only.
 _Avoid_: SSH GitServer, old GitServer
 
 **Webhook**:
