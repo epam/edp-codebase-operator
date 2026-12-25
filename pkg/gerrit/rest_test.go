@@ -383,6 +383,77 @@ func TestRESTClient_ReadsSecretForEachOperation(t *testing.T) {
 	assert.Equal(t, []string{testToken, "rotated"}, tokens)
 }
 
+func TestCheckConnection(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		status  int
+		answer  string
+		wantErr string
+	}{
+		{
+			name:   "correct credential",
+			status: http.StatusOK,
+			answer: ")]}'\n{\"_account_id\":1000001}\n",
+		},
+		{
+			name:    "refused credential",
+			status:  http.StatusUnauthorized,
+			answer:  "Unauthorized",
+			wantErr: " refused the credential: HTTP status 401 Unauthorized",
+		},
+		{
+			name:    "login page with a success status",
+			status:  http.StatusOK,
+			answer:  "<html>Sign in</html>",
+			wantErr: " gave an answer that is not from the API: HTTP status 200 OK",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			restClient, access, _ := newRESTFixture(t, func(w http.ResponseWriter, r *http.Request) {
+				user, token, _ := r.BasicAuth()
+				assert.Equal(t, "edp-ci", user)
+				assert.Equal(t, testToken, token)
+				assert.Equal(t, "/a/accounts/self", r.RequestURI)
+
+				w.WriteHeader(tt.status)
+				_, _ = io.WriteString(w, tt.answer)
+			})
+
+			err := CheckConnection(context.Background(), access, transportOf(restClient))
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+
+				return
+			}
+
+			require.ErrorContains(t, err, "Gerrit host 127.0.0.1:")
+			require.ErrorContains(t, err, tt.wantErr)
+		})
+	}
+}
+
+func TestCheckConnection_SecretWithoutToken(t *testing.T) {
+	t.Parallel()
+
+	restClient, access, k8sClient := newRESTFixture(t, func(http.ResponseWriter, *http.Request) {
+		t.Error("a request is sent without a token")
+	})
+	require.NoError(t, k8sClient.Update(context.Background(), ciSecret("")))
+
+	require.ErrorContains(t, CheckConnection(context.Background(), access, transportOf(restClient)),
+		"GitServer secret ci-gerrit has no value for required keys: token")
+}
+
+func transportOf(c *RESTClient) *http.Transport {
+	return c.http.GetClient().Transport.(*http.Transport)
+}
+
 func projectExists(c *RESTClient, access *gitaccess.Access) (bool, error) {
 	return c.ProjectExists(context.Background(), access, "team/c++-app")
 }

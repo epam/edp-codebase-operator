@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"time"
 
 	coreV1 "k8s.io/api/core/v1"
@@ -14,11 +15,16 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	"sigs.k8s.io/controller-runtime/pkg/event"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
+	"github.com/epam/edp-codebase-operator/v2/pkg/gerrit"
 	gitproviderv2 "github.com/epam/edp-codebase-operator/v2/pkg/git"
 	"github.com/epam/edp-codebase-operator/v2/pkg/gitaccess"
+	"github.com/epam/edp-codebase-operator/v2/pkg/gitprovider"
 	codebasepredicate "github.com/epam/edp-codebase-operator/v2/pkg/predicate"
 )
 
@@ -40,12 +46,14 @@ var (
 
 func NewReconcileGitServer(c client.Client) *ReconcileGitServer {
 	return &ReconcileGitServer{
-		client: c,
+		client:    c,
+		transport: http.DefaultTransport.(*http.Transport),
 	}
 }
 
 type ReconcileGitServer struct {
-	client client.Client
+	client    client.Client
+	transport *http.Transport
 }
 
 func (r *ReconcileGitServer) access(gitServer *codebaseApi.GitServer) *gitaccess.Access {
@@ -56,7 +64,16 @@ func (r *ReconcileGitServer) SetupWithManager(mgr ctrl.Manager) error {
 	pause := codebasepredicate.NewPause(ctrl.Log.WithName("git-server-pause-predicate"))
 
 	err := ctrl.NewControllerManagedBy(mgr).
-		For(&codebaseApi.GitServer{}, builder.WithPredicates(pause)).
+		For(&codebaseApi.GitServer{}, builder.WithPredicates(
+			pause,
+			// A status update must not start a connection check. The annotations hold the pause.
+			predicate.Or(predicate.GenerationChangedPredicate{}, predicate.AnnotationChangedPredicate{}),
+		)).
+		WatchesMetadata(&coreV1.Secret{}, handler.EnqueueRequestsFromMapFunc(
+			func(ctx context.Context, secret client.Object) []reconcile.Request {
+				return r.gitServersOfSecret(ctx, secret, pause)
+			},
+		)).
 		Complete(r)
 	if err != nil {
 		return fmt.Errorf("failed to build GitServer controller: %w", err)
@@ -65,11 +82,54 @@ func (r *ReconcileGitServer) SetupWithManager(mgr ctrl.Manager) error {
 	return nil
 }
 
+func (r *ReconcileGitServer) gitServersOfSecret(
+	ctx context.Context,
+	secret client.Object,
+	pause *codebasepredicate.Pause,
+) []reconcile.Request {
+	gitServers, err := r.gitServersWithSecret(ctx, secret.GetNamespace(), secret.GetName())
+	if err != nil {
+		ctrl.LoggerFrom(ctx).Error(err, "Failed to list GitServers of a changed secret", "secret", secret.GetName())
+
+		return nil
+	}
+
+	var requests []reconcile.Request
+
+	for i := range gitServers {
+		if pause.Generic(event.GenericEvent{Object: &gitServers[i]}) {
+			requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(&gitServers[i])})
+		}
+	}
+
+	return requests
+}
+
+func (r *ReconcileGitServer) gitServersWithSecret(
+	ctx context.Context,
+	namespace, secretName string,
+) ([]codebaseApi.GitServer, error) {
+	list := &codebaseApi.GitServerList{}
+	if err := r.client.List(ctx, list, client.InNamespace(namespace)); err != nil {
+		return nil, fmt.Errorf("failed to list GitServers in namespace %s: %w", namespace, err)
+	}
+
+	var gitServers []codebaseApi.GitServer
+
+	for i := range list.Items {
+		if r.access(&list.Items[i]).SecretName() == secretName {
+			gitServers = append(gitServers, list.Items[i])
+		}
+	}
+
+	return gitServers, nil
+}
+
 // +kubebuilder:rbac:groups=v2.edp.epam.com,namespace=placeholder,resources=gitservers,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=v2.edp.epam.com,namespace=placeholder,resources=gitservers/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=v2.edp.epam.com,namespace=placeholder,resources=gitservers/finalizers,verbs=update
 // update sets the GitServer ownerReference on its credential Secret.
-// +kubebuilder:rbac:groups="",namespace=placeholder,resources=secrets,verbs=get;update
+// +kubebuilder:rbac:groups="",namespace=placeholder,resources=secrets,verbs=get;list;watch;update
 // +kubebuilder:rbac:groups="networking.k8s.io",namespace=placeholder,resources=ingresses,verbs=get;create
 // +kubebuilder:rbac:groups="gateway.networking.k8s.io",namespace=placeholder,resources=httproutes,verbs=get;create
 // +kubebuilder:rbac:groups="route.openshift.io",namespace=placeholder,resources=routes,verbs=get;create
@@ -179,14 +239,13 @@ func (r *ReconcileGitServer) ensureSecretOwnership(ctx context.Context, gitServe
 
 	// Don't take exclusive ownership of a secret referenced by several GitServers, otherwise
 	// deleting one of them would garbage-collect credentials still in use by the others.
-	gitServers := &codebaseApi.GitServerList{}
-	if err := r.client.List(ctx, gitServers, client.InNamespace(gitServer.Namespace)); err != nil {
-		return fmt.Errorf("failed to list GitServers in namespace %s: %w", gitServer.Namespace, err)
+	gitServers, err := r.gitServersWithSecret(ctx, gitServer.Namespace, secretName)
+	if err != nil {
+		return err
 	}
 
-	for i := range gitServers.Items {
-		if gitServers.Items[i].Name != gitServer.Name &&
-			r.access(&gitServers.Items[i]).SecretName() == secretName {
+	for i := range gitServers {
+		if gitServers[i].Name != gitServer.Name {
 			return nil
 		}
 	}
@@ -222,9 +281,7 @@ func (r *ReconcileGitServer) checkGitServer(ctx context.Context, gitServer *code
 	}
 
 	if access.Mode() != codebaseApi.GitServerModeSSH {
-		log.Info("GitServer uses HTTPS. Skipping connection check to git server")
-
-		return nil
+		return r.checkConnection(ctx, gitServer, access)
 	}
 
 	creds, err := access.Credentials(ctx)
@@ -243,6 +300,23 @@ func (r *ReconcileGitServer) checkGitServer(ctx context.Context, gitServer *code
 	log.Info("Git server connection is established", "host", sshData.Host)
 
 	return nil
+}
+
+func (r *ReconcileGitServer) checkConnection(
+	ctx context.Context,
+	gitServer *codebaseApi.GitServer,
+	access *gitaccess.Access,
+) error {
+	if gitServer.Spec.GitProvider == codebaseApi.GitProviderGerrit {
+		return gerrit.CheckConnection(ctx, access, r.transport)
+	}
+
+	creds, err := access.Credentials(ctx)
+	if err != nil {
+		return err
+	}
+
+	return gitprovider.CheckConnection(ctx, gitServer, r.transport, creds.Token)
 }
 
 func (r *ReconcileGitServer) updateGitServerStatus(

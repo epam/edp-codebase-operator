@@ -3,6 +3,7 @@ package gitserver
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -22,6 +23,7 @@ import (
 
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
 	"github.com/epam/edp-codebase-operator/v2/pkg/platform"
+	"github.com/epam/edp-codebase-operator/v2/pkg/testutils"
 	"github.com/epam/edp-codebase-operator/v2/pkg/util"
 )
 
@@ -350,7 +352,7 @@ func TestReconcileGitServer_SecretRefWithoutSSHFields(t *testing.T) {
 			Namespace: "namespace",
 		},
 		Spec: codebaseApi.GitServerSpec{
-			GitHost:     "gitlab.example.com",
+			GitHost:     "git.example.com",
 			GitProvider: codebaseApi.GitProviderGitlab,
 			HttpsPort:   443,
 			SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-secret"},
@@ -378,7 +380,7 @@ func TestReconcileGitServer_SecretRefWithoutSSHFields(t *testing.T) {
 		WithStatusSubresource(gs).
 		Build()
 
-	r := ReconcileGitServer{client: fakeCl}
+	r := ReconcileGitServer{client: fakeCl, transport: testutils.NewHTTPSTransport(t, answerProviderCall)}
 	req := reconcile.Request{NamespacedName: types.NamespacedName{Name: gs.Name, Namespace: gs.Namespace}}
 
 	_, err := r.Reconcile(ctrl.LoggerInto(context.Background(), platform.NewLoggerMock()), req)
@@ -663,7 +665,8 @@ func TestNewReconcileGitServer(t *testing.T) {
 			t.Parallel()
 
 			want := &ReconcileGitServer{
-				client: tt.args.c,
+				client:    tt.args.c,
+				transport: http.DefaultTransport.(*http.Transport),
 			}
 
 			got := NewReconcileGitServer(tt.args.c)
@@ -677,6 +680,7 @@ func reconcileGitServer(t *testing.T, cl client.Client, gs *codebaseApi.GitServe
 	t.Helper()
 
 	r := NewReconcileGitServer(cl)
+	r.transport = testutils.NewHTTPSTransport(t, answerProviderCall)
 	req := reconcile.Request{NamespacedName: client.ObjectKeyFromObject(gs)}
 
 	_, err := r.Reconcile(ctrl.LoggerInto(context.Background(), logr.Discard()), req)
