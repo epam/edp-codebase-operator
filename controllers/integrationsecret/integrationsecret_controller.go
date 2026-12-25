@@ -14,7 +14,6 @@ import (
 	"github.com/go-resty/resty/v2"
 	corev1 "k8s.io/api/core/v1"
 	k8sErrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/labels"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -62,7 +61,7 @@ func (r *ReconcileIntegrationSecret) SetupWithManager(mgr ctrl.Manager) error {
 	}
 
 	err := ctrl.NewControllerManagedBy(mgr).
-		For(&corev1.Secret{}, builder.WithPredicates(p)).
+		For(&corev1.Secret{}, builder.WithPredicates(p), builder.OnlyMetadata).
 		Complete(r)
 	if err != nil {
 		return fmt.Errorf("failed to build IntegrationSecret controller: %w", err)
@@ -71,8 +70,7 @@ func (r *ReconcileIntegrationSecret) SetupWithManager(mgr ctrl.Manager) error {
 	return nil
 }
 
-// list/watch cannot be narrowed to CacheSelector: label selectors scope the informer,
-// not authorization. update writes the connection-status annotation.
+// update writes the connection-status annotation.
 // +kubebuilder:rbac:groups="",namespace=placeholder,resources=secrets,verbs=get;list;watch;update
 
 // Reconcile reads secrets with integration-secret label and set connection status to the annotation.
@@ -315,12 +313,5 @@ func (r *ReconcileIntegrationSecret) checkGitHubRegistry(ctx context.Context, au
 }
 
 func hasIntegrationSecretLabelLabel(object client.Object) bool {
-	return cacheSelector.Matches(labels.Set(object.GetLabels()))
-}
-
-var cacheSelector = labels.SelectorFromSet(labels.Set{integrationSecretLabel: "true"})
-
-// CacheSelector scopes the manager cache to the same Secrets as the event predicate.
-func CacheSelector() labels.Selector {
-	return cacheSelector
+	return object.GetLabels()[integrationSecretLabel] == "true"
 }

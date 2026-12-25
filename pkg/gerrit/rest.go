@@ -14,6 +14,7 @@ import (
 	"github.com/go-resty/resty/v2"
 
 	"github.com/epam/edp-codebase-operator/v2/pkg/gitaccess"
+	"github.com/epam/edp-codebase-operator/v2/pkg/gitprovider"
 )
 
 const (
@@ -45,6 +46,24 @@ func NewRESTClient(httpClient *resty.Client) *RESTClient {
 	httpClient.SetResponseBodyLimit(maxAnswerBytes)
 
 	return &RESTClient{http: httpClient}
+}
+
+func CheckConnection(ctx context.Context, access *gitaccess.Access, transport *http.Transport) error {
+	server, err := access.HTTPS(ctx)
+	if err != nil {
+		return err
+	}
+
+	return gitprovider.ConnectionCheck{
+		Provider: "Gerrit",
+		URL:      server.URL + "/a/accounts/self",
+		Authorize: func(_ context.Context, req *http.Request) error {
+			req.SetBasicAuth(server.Username, server.Token)
+
+			return nil
+		},
+		IsAnswer: isAPIAnswer,
+	}.Run(ctx, transport)
 }
 
 func (c *RESTClient) ProjectExists(ctx context.Context, access *gitaccess.Access, project string) (bool, error) {
@@ -125,13 +144,17 @@ func (c *RESTClient) send(
 	}
 
 	// A login page of a proxy can have a success status.
-	if resp.StatusCode() != wantStatus || !bytes.HasPrefix(resp.Body(), []byte(jsonGuard)) {
+	if resp.StatusCode() != wantStatus || !isAPIAnswer(resp.Body()) {
 		return resp.StatusCode(), fmt.Errorf(
 			"unexpected answer, HTTP status %s: %s", resp.Status(), errorAnswer(resp.String(), server),
 		)
 	}
 
 	return resp.StatusCode(), nil
+}
+
+func isAPIAnswer(body []byte) bool {
+	return bytes.HasPrefix(body, []byte(jsonGuard))
 }
 
 // errorAnswer keeps the credentials out of the error: a proxy can repeat the request in its answer.
