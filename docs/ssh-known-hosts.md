@@ -2,8 +2,7 @@
 
 Every SSH connection the codebase-operator makes to a git server is verified
 against a `known_hosts` file. This includes repository clone, fetch and push,
-the packless branch operations, the GitServer connectivity check, and the
-administrative commands of a Gerrit GitServer with `nameSshKeySecret`.
+the packless branch operations and the GitServer connectivity check.
 
 **Verification cannot be disabled.** An operator that accepts any host key can be
 made to hand source code and credentials to whoever controls the network path.
@@ -17,7 +16,7 @@ The field that names the GitServer secret selects the transport:
 
 The keys of the secret do not select the transport: a GitServer with
 `nameSshKeySecret` and a secret without `id_rsa` does not fall back to HTTPS.
-GitHub GitServers need `secretRef`.
+GitHub and Gerrit GitServers need `secretRef`.
 
 ## Where the host keys live
 
@@ -90,14 +89,13 @@ Pin the port the operator actually connects on, which is not always
 
 | Operation | Port used | known_hosts entry |
 |---|---|---|
-| GitServer connectivity check, and all SSH access to Gerrit | `spec.sshPort` | `[git.example.com]:2222 ...` |
-| Repository clone, fetch, push and branch operations for gitlab and bitbucket providers | always 22 | `git.example.com ...` |
+| GitServer connectivity check | `spec.sshPort` | `[git.example.com]:2222 ...` |
+| Repository clone, fetch, push and branch operations | always 22 | `git.example.com ...` |
 
-The second row is a consequence of the repository URL format for those
-providers: the scp-style `git@host:path.git` carries no port, so the SSH client
-uses 22. `spec.sshPort` is honoured only for Gerrit URLs and for the
-connectivity check. Without `spec.sshPort`, the connectivity check for gitlab
-and bitbucket uses 22; Gerrit has no default.
+The second row is a consequence of the repository URL format: the scp-style
+`git@host:path.git` carries no port, so the SSH client uses 22. `spec.sshPort`
+is honoured only for the connectivity check. Without `spec.sshPort`, the
+connectivity check uses 22.
 
 **If your git server's `sshPort` is not 22, pin both forms**, or the GitServer
 will report healthy while codebase operations fail (or the reverse). Scan each
@@ -137,8 +135,9 @@ kubectl get gitservers -o json | jq -r '.items[] | select(.spec.nameSshKeySecret
   "\(.metadata.name) \(.spec.gitHost):\(.spec.sshPort // 22) secret=\(.spec.nameSshKeySecret)"'
 ```
 
-For each one whose host is not github.com, gitlab.com, bitbucket.org or
-ssh.bitbucket.org, add its host keys to `knownHosts.entries` as part of the
-upgrade. GitServers left unpinned will report `connected: false` until their
-keys are added; no data is lost and the operator recovers on the next reconcile
-once the entry is present.
+GitHub and Gerrit GitServers in the list need no host keys: change them to
+`secretRef`. For each other one whose host is not github.com, gitlab.com,
+bitbucket.org or ssh.bitbucket.org, add its host keys to `knownHosts.entries`
+as part of the upgrade. GitServers left unpinned will report `connected: false`
+until their keys are added; no data is lost and the operator recovers on the
+next reconcile once the entry is present.

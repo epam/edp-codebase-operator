@@ -193,11 +193,10 @@ func TestDeleteWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-git-server",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:          "fake.gitlab.com",
-						GitUser:          "git",
-						HttpsPort:        443,
-						NameSshKeySecret: "test-secret",
-						GitProvider:      codebaseApi.GitProviderGerrit,
+						GitHost:     "fake.gitlab.com",
+						HttpsPort:   443,
+						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "test-secret"},
+						GitProvider: codebaseApi.GitProviderGerrit,
 					},
 				},
 				&coreV1.Secret{

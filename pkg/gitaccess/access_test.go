@@ -158,12 +158,6 @@ func TestAccess_LegacyGitServer(t *testing.T) {
 			wantURL:   "git@ssh.bitbucket.org:group/app.git",
 			wantSSH:   gitaccess.SSH{Host: "ssh.bitbucket.org", Port: 22, User: "git", Key: "ssh-key"},
 		},
-		{
-			name:      "gerrit",
-			gitServer: legacyGitServer(codebaseApi.GitProviderGerrit, "gerrit.example.com", 29418),
-			wantURL:   "ssh://gerrit.example.com:29418/group/app",
-			wantSSH:   gitaccess.SSH{Host: "gerrit.example.com", Port: 29418, User: "git", Key: "ssh-key"},
-		},
 	}
 
 	for _, tt := range tests {
@@ -376,7 +370,7 @@ func TestAccess_HTTPS(t *testing.T) {
 		},
 		{
 			name:      "nameSshKeySecret",
-			gitServer: legacyGitServer(codebaseApi.GitProviderGerrit, "gerrit.example.com", 29418),
+			gitServer: legacyGitServer(codebaseApi.GitProviderGitlab, "git.example.com", 22),
 			data:      map[string]string{"token": "tkn", "username": "bot", "id_rsa": "ssh-key"},
 			wantErr:   "GitServer git-server uses nameSshKeySecret: HTTPS needs secretRef",
 		},

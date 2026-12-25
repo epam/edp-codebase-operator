@@ -26,7 +26,6 @@ func MakeChain(ctx context.Context, c client.Client) handler.CodebaseHandler {
 		NewPutGitWebRepoUrl(c),
 		NewPutProject(
 			c,
-			&gerrit.SSHGerritClient{},
 			gerrit.NewRESTClient(resty.New()),
 			gitprovider.NewGitProjectProvider,
 			gitproviderv2.NewGitProviderFactory,

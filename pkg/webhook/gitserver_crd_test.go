@@ -48,9 +48,6 @@ var _ = Describe("GitServer CRD", func() {
 		Entry("secretRef with gerrit", map[string]any{
 			"secretRef": map[string]any{"name": "git-secret"}, "gitProvider": "gerrit",
 		}),
-		Entry("nameSshKeySecret with gerrit", map[string]any{
-			"nameSshKeySecret": "git-secret", "gitProvider": "gerrit", "sshPort": int64(29418),
-		}),
 	)
 
 	DescribeTable("rejects a GitServer with an ambiguous or missing secret name",

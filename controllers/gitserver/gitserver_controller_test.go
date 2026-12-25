@@ -339,66 +339,6 @@ func TestReconcileGitServer_InvalidSSHKey(t *testing.T) {
 	assert.False(t, gotGitServer.Status.Connected)
 }
 
-func TestReconcileGitServer_GerritEmptySSHKey(t *testing.T) {
-	scheme := runtime.NewScheme()
-	err := corev1.AddToScheme(scheme)
-	require.NoError(t, err)
-
-	err = codebaseApi.AddToScheme(scheme)
-	require.NoError(t, err)
-
-	gs := &codebaseApi.GitServer{
-		ObjectMeta: metaV1.ObjectMeta{
-			Name:      "NewMockGitServer",
-			Namespace: "namespace",
-		},
-		Spec: codebaseApi.GitServerSpec{
-			GitHost:          "g-host",
-			GitProvider:      codebaseApi.GitProviderGerrit,
-			NameSshKeySecret: "ssh-secret",
-			WebhookUrl:       "https://test-webhook-url",
-		},
-	}
-
-	secret := &corev1.Secret{
-		ObjectMeta: metaV1.ObjectMeta{
-			Name:      "ssh-secret",
-			Namespace: gs.Namespace,
-		},
-		Data: map[string][]byte{
-			util.PrivateSShKeyName: []byte(""),
-		},
-	}
-
-	fakeCl := fake.NewClientBuilder().
-		WithScheme(scheme).
-		WithRuntimeObjects(gs, secret).
-		WithStatusSubresource(gs).
-		Build()
-
-	r := ReconcileGitServer{
-		client: fakeCl,
-	}
-
-	req := reconcile.Request{
-		NamespacedName: types.NamespacedName{
-			Name:      gs.Name,
-			Namespace: gs.Namespace,
-		},
-	}
-
-	logger := platform.NewLoggerMock()
-
-	_, err = r.Reconcile(ctrl.LoggerInto(context.Background(), logger), req)
-	require.NoError(t, err)
-
-	gotGitServer := &codebaseApi.GitServer{}
-	err = fakeCl.Get(context.Background(), req.NamespacedName, gotGitServer)
-	require.NoError(t, err)
-	assert.True(t, gotGitServer.Status.Connected)
-	assert.True(t, gotGitServer.Status.IsSuccess())
-}
-
 func TestReconcileGitServer_SecretRefWithoutSSHFields(t *testing.T) {
 	scheme := runtime.NewScheme()
 	require.NoError(t, corev1.AddToScheme(scheme))
@@ -840,11 +780,6 @@ func TestReconcileGitServer_Reconcile_RequiredSecretKeys(t *testing.T) {
 			gitServer: secretRefGitServer(codebaseApi.GitProviderGerrit),
 			data:      map[string]string{"token": "t", "username": "u", "secretString": "s", "id_rsa": testKey},
 		},
-		{
-			name:      "gerrit secret is not checked",
-			gitServer: sshKeyGitServer(codebaseApi.GitProviderGerrit),
-			data:      map[string]string{},
-		},
 	}
 
 	for _, tt := range tests {
@@ -874,13 +809,26 @@ func TestReconcileGitServer_Reconcile_GitHubRequiresSecretRef(t *testing.T) {
 		"see https://docs.kuberocketci.io/docs/operator-guide/upgrade/upgrade-krci-3.18", got.Status.Error)
 }
 
+func TestReconcileGitServer_Reconcile_GerritRequiresSecretRef(t *testing.T) {
+	t.Parallel()
+
+	gs := sshKeyGitServer(codebaseApi.GitProviderGerrit)
+	secret := gitSecret(map[string]string{"token": "t", "username": "u", "secretString": "s", "id_rsa": testKey})
+
+	got := reconcileGitServer(t, newGitServerClient(t, gs, secret), gs)
+
+	assert.Equal(t, "failed", got.Status.Status)
+	assert.False(t, got.Status.Connected)
+	assert.Equal(t, "HTTPS is required for Gerrit: set secretRef instead of nameSshKeySecret, "+
+		"see https://docs.kuberocketci.io/docs/operator-guide/upgrade/upgrade-krci-3.18", got.Status.Error)
+}
+
 func TestReconcileGitServer_Reconcile_MissingSecret(t *testing.T) {
 	t.Parallel()
 
 	for _, gs := range []*codebaseApi.GitServer{
 		secretRefGitServer(codebaseApi.GitProviderGitlab),
 		sshKeyGitServer(codebaseApi.GitProviderGitlab),
-		sshKeyGitServer(codebaseApi.GitProviderGerrit),
 	} {
 		got := reconcileGitServer(t, newGitServerClient(t, gs), gs)
 
@@ -929,20 +877,30 @@ func TestReconcileGitServer_Reconcile_WritesOnlyOwnerReference(t *testing.T) {
 	gitServerOwner := controllerOwner("v2.edp.epam.com/v1", "GitServer", "git-server")
 
 	secretRef := secretRefGitServer(codebaseApi.GitProviderGithub)
-	legacy := sshKeyGitServer(codebaseApi.GitProviderGerrit)
+	legacy := sshKeyGitServer(codebaseApi.GitProviderGitlab)
+
+	// The secret has no id_rsa: a legacy GitServer fails before the SSH connection.
+	const legacyError = "GitServer secret git-secret has no value for required keys: id_rsa"
 
 	tests := []struct {
 		name      string
 		gitServer *codebaseApi.GitServer
 		owners    []metaV1.OwnerReference
 		wantKinds []string
+		wantError string
 	}{
-		{name: "nameSshKeySecret: secret without an owner", gitServer: legacy, wantKinds: []string{"GitServer"}},
+		{
+			name:      "nameSshKeySecret: secret without an owner",
+			gitServer: legacy,
+			wantKinds: []string{"GitServer"},
+			wantError: legacyError,
+		},
 		{
 			name:      "nameSshKeySecret: secret of an ExternalSecret",
 			gitServer: legacy,
 			owners:    externalSecretOwner,
 			wantKinds: []string{"ExternalSecret"},
+			wantError: legacyError,
 		},
 		{name: "secretRef: secret without an owner", gitServer: secretRef},
 		{
@@ -970,7 +928,7 @@ func TestReconcileGitServer_Reconcile_WritesOnlyOwnerReference(t *testing.T) {
 			cl := newGitServerClient(t, gs, secret)
 
 			got := reconcileGitServer(t, cl, gs)
-			require.True(t, got.Status.IsSuccess(), got.Status.Error)
+			require.Equal(t, tt.wantError, got.Status.Error)
 
 			gotSecret := &corev1.Secret{}
 			require.NoError(t, cl.Get(context.Background(), client.ObjectKeyFromObject(secret), gotSecret))

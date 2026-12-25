@@ -1,6 +1,7 @@
 package gitserver
 
 import (
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
@@ -8,7 +9,10 @@ import (
 	"github.com/go-logr/logr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/knownhosts"
 
+	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
 	"github.com/epam/edp-codebase-operator/v2/pkg/gitaccess"
 )
 
@@ -72,5 +76,81 @@ func Test_publicKey(t *testing.T) {
 			_, err := publicKey(tt.key)
 			tt.wantErr(t, err)
 		})
+	}
+}
+
+// startSSHServer accepts sessions of the user "git" with testKey. Its host key is the one entry in known_hosts.
+func startSSHServer(t *testing.T) int32 {
+	t.Helper()
+
+	signer, err := ssh.ParsePrivateKey([]byte(testKey))
+	require.NoError(t, err)
+
+	config := &ssh.ServerConfig{
+		PublicKeyCallback: func(conn ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
+			if conn.User() != "git" || string(key.Marshal()) != string(signer.PublicKey().Marshal()) {
+				return nil, assert.AnError
+			}
+
+			return nil, nil
+		},
+	}
+	config.AddHostKey(signer)
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = listener.Close() })
+
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+
+			go func() {
+				_, channels, requests, err := ssh.NewServerConn(conn, config)
+				if err != nil {
+					return
+				}
+
+				go ssh.DiscardRequests(requests)
+
+				for channel := range channels {
+					if _, sessionRequests, err := channel.Accept(); err == nil {
+						go ssh.DiscardRequests(sessionRequests)
+					}
+				}
+			}()
+		}
+	}()
+
+	knownHosts := filepath.Join(t.TempDir(), "ssh_known_hosts")
+	line := knownhosts.Line([]string{listener.Addr().String()}, signer.PublicKey())
+	require.NoError(t, os.WriteFile(knownHosts, []byte(line+"\n"), 0o600))
+	t.Setenv("SSH_KNOWN_HOSTS", knownHosts)
+
+	return int32(listener.Addr().(*net.TCPAddr).Port)
+}
+
+func TestReconcileGitServer_Reconcile_LegacyGitServerConnectsOverSSH(t *testing.T) {
+	sshPort := startSSHServer(t)
+
+	for _, provider := range []string{codebaseApi.GitProviderGitlab, codebaseApi.GitProviderBitbucket} {
+		for gitUser, wantError := range map[string]string{"git": "", "other": "unable to authenticate"} {
+			t.Run(provider+" with gitUser "+gitUser, func(t *testing.T) {
+				gs := sshKeyGitServer(provider)
+				gs.Spec.GitHost = "127.0.0.1"
+				gs.Spec.SshPort = sshPort
+				gs.Spec.GitUser = gitUser
+				secret := gitSecret(map[string]string{"token": "t", "secretString": "s", "id_rsa": testKey})
+
+				got := reconcileGitServer(t, newGitServerClient(t, gs, secret), gs)
+
+				assert.Equal(t, wantError == "", got.Status.Connected)
+				assert.Equal(t, wantError == "", got.Status.IsSuccess())
+				assert.Contains(t, got.Status.Error, wantError)
+			})
+		}
 	}
 }

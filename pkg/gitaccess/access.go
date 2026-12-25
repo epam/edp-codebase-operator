@@ -124,7 +124,7 @@ func (a *Access) Credentials(ctx context.Context) (Credentials, error) {
 	}, nil
 }
 
-// HTTPS fails on a legacy GitServer and when the GitServer secret has no username or token.
+// HTTPS fails on a GitServer with nameSshKeySecret and when the GitServer secret has no username or token.
 // Call it before each API operation. Use the result within 60 seconds.
 func (a *Access) HTTPS(ctx context.Context) (HTTPS, error) {
 	https, ok := a.transport.(httpsTransport)

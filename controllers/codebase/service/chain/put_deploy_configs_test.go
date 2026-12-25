@@ -60,11 +60,10 @@ func TestPutDeployConfigs_ShouldPass(t *testing.T) {
 			Namespace: fakeNamespace,
 		},
 		Spec: codebaseApi.GitServerSpec{
-			NameSshKeySecret: "gerrit-secret",
-			GitHost:          fakeName,
-			SshPort:          22,
-			GitUser:          fakeName,
-			GitProvider:      codebaseApi.GitProviderGerrit,
+			SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gerrit-secret"},
+			GitHost:     fakeName,
+			HttpsPort:   443,
+			GitProvider: codebaseApi.GitProviderGerrit,
 		},
 	}
 	cm := &coreV1.ConfigMap{
@@ -76,24 +75,25 @@ func TestPutDeployConfigs_ShouldPass(t *testing.T) {
 			"dns_wildcard": "dns",
 		},
 	}
-	ssh := &coreV1.Secret{
+	gitSecret := &coreV1.Secret{
 		ObjectMeta: metaV1.ObjectMeta{
-			Name:      gs.Spec.NameSshKeySecret,
+			Name:      gs.Spec.SecretRef.Name,
 			Namespace: fakeNamespace,
 		},
 		Data: map[string][]byte{
-			util.PrivateSShKeyName: []byte("fake"),
+			util.GitServerSecretTokenField:    []byte("tkn"),
+			util.GitServerSecretUserNameField: []byte("bot"),
 		},
 	}
 
 	scheme := runtime.NewScheme()
-	scheme.AddKnownTypes(coreV1.SchemeGroupVersion, ssh, cm, s)
+	scheme.AddKnownTypes(coreV1.SchemeGroupVersion, gitSecret, cm, s)
 	scheme.AddKnownTypes(codebaseApi.GroupVersion, c, gs)
 
 	fakeCl := fake.NewClientBuilder().
 		WithScheme(scheme).
-		WithRuntimeObjects(c, gs, ssh, cm, s).
-		WithStatusSubresource(c, gs, ssh, cm, s).
+		WithRuntimeObjects(c, gs, gitSecret, cm, s).
+		WithStatusSubresource(c, gs, gitSecret, cm, s).
 		Build()
 
 	t.Setenv(util.AssetsDirEnv, "../../../../build")

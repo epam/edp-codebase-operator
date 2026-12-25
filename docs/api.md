@@ -1363,13 +1363,12 @@ Not used with secretRef.<br/>
         <td>
           NameSshKeySecret is the name of the Kubernetes secret containing Git repository credentials.
 Git operations use SSH only, with the user from gitUser.
-Not supported with gitProvider github: use secretRef.
+Not supported with gitProvider github and gerrit: use secretRef.
 Exactly one of secretRef and nameSshKeySecret must be set.
 Required keys:
   - token: Git provider access token, used as the API token
   - id_rsa: SSH private key for Git operations
   - secretString: Webhook secret for validating webhook requests
-For Gerrit provider, only id_rsa key is required and used.
 The operator verifies the server's host key against its ssh-known-hosts ConfigMap;
 hosts other than github.com, gitlab.com, bitbucket.org and ssh.bitbucket.org must be added there first.<br/>
         </td>

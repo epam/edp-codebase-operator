@@ -127,10 +127,10 @@ annotations:
         name: gerrit
       spec:
         gitHost: gerrit.edp-dev
-        gitUser: git
+        gitProvider: gerrit
         httpsPort: 443
-        nameSshKeySecret: gerrit-ciuser-sshkey
-        sshPort: 30002
+        secretRef:
+          name: ci-gerrit
     - apiVersion: v2.edp.epam.com/v1
       kind: JiraServer
       metadata:

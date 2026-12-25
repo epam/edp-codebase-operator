@@ -54,15 +54,9 @@ type sshTransport struct {
 	gitServer *codebaseApi.GitServer
 }
 
-// The scp form carries no port: Git operations of GitLab and Bitbucket use 22, not spec.sshPort.
+// The scp form carries no port: Git operations use 22, not spec.sshPort.
 func (m sshTransport) repositoryURL(gitURLPath string) string {
-	path := strings.TrimPrefix(gitURLPath, "/")
-
-	if m.gitServer.Spec.GitProvider == codebaseApi.GitProviderGerrit {
-		return fmt.Sprintf("ssh://%s:%d/%s", m.host(), m.port(), path)
-	}
-
-	return fmt.Sprintf("git@%s:%s.git", m.host(), path)
+	return fmt.Sprintf("git@%s:%s.git", m.host(), strings.TrimPrefix(gitURLPath, "/"))
 }
 
 func (m sshTransport) gitConfig(secret *corev1.Secret) gitproviderv2.Config {
@@ -81,12 +75,7 @@ func (m sshTransport) ssh(secret *corev1.Secret) SSH {
 	}
 }
 
-// The secret of a legacy Gerrit GitServer is outside the GitServer secret format.
-func (m sshTransport) requiredKeys() []string {
-	if m.gitServer.Spec.GitProvider == codebaseApi.GitProviderGerrit {
-		return nil
-	}
-
+func (sshTransport) requiredKeys() []string {
 	return []string{
 		util.GitServerSecretTokenField,
 		util.GitServerSecretWebhookSecretField,
@@ -102,17 +91,10 @@ func (m sshTransport) host() string {
 	return util.SSHHost(m.gitServer.Spec.GitProvider, m.gitServer.Spec.GitHost)
 }
 
-// port returns spec.sshPort. Default for GitLab and Bitbucket: 22. Gerrit has no default.
 func (m sshTransport) port() int32 {
-	port := m.gitServer.Spec.SshPort
-	if port != 0 {
+	if port := m.gitServer.Spec.SshPort; port != 0 {
 		return port
 	}
 
-	switch m.gitServer.Spec.GitProvider {
-	case codebaseApi.GitProviderGitlab, codebaseApi.GitProviderBitbucket:
-		return defaultSSHPort
-	default:
-		return port
-	}
+	return defaultSSHPort
 }
