@@ -16,20 +16,20 @@ import (
 	"github.com/epam/edp-codebase-operator/v2/controllers/gitserver"
 )
 
+// The spec is raw, so that an absent field stays absent in the request.
+func newGitServer(spec map[string]any) *unstructured.Unstructured {
+	spec["gitHost"] = "git.example.com"
+	spec["httpsPort"] = int64(443)
+
+	gitServer := &unstructured.Unstructured{Object: map[string]any{"spec": spec}}
+	gitServer.SetGroupVersionKind(codebaseApi.GroupVersion.WithKind("GitServer"))
+	gitServer.SetGenerateName("git-server-")
+	gitServer.SetNamespace("default")
+
+	return gitServer
+}
+
 var _ = Describe("GitServer CRD", func() {
-	// The spec is raw, so that an absent field stays absent in the request.
-	newGitServer := func(spec map[string]any) *unstructured.Unstructured {
-		spec["gitHost"] = "git.example.com"
-		spec["httpsPort"] = int64(443)
-
-		gitServer := &unstructured.Unstructured{Object: map[string]any{"spec": spec}}
-		gitServer.SetGroupVersionKind(codebaseApi.GroupVersion.WithKind("GitServer"))
-		gitServer.SetGenerateName("git-server-")
-		gitServer.SetNamespace("default")
-
-		return gitServer
-	}
-
 	DescribeTable("accepts a GitServer",
 		func(spec map[string]any) {
 			gitServer := newGitServer(spec)
