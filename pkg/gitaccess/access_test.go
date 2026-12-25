@@ -260,6 +260,20 @@ func TestAccess_SecretNotFound(t *testing.T) {
 	assert.Empty(t, factory.configs)
 }
 
+func TestAccess_NoSecretField(t *testing.T) {
+	t.Parallel()
+
+	gitServer := legacyGitServer(codebaseApi.GitProviderGitlab, "git.example.com", 22)
+	gitServer.Spec.NameSshKeySecret = ""
+
+	access := gitaccess.NewResolver(newClient(t), gitproviderv2.NewGitProviderFactory).Resolve(gitServer)
+
+	const wantErr = "GitServer git-server has no secretRef"
+
+	require.EqualError(t, access.CheckSecret(context.Background()), wantErr)
+	require.EqualError(t, access.Git().Push(context.Background(), "/work"), wantErr)
+}
+
 func TestAccess_SecretRef_GitFailsWithoutCredentials(t *testing.T) {
 	t.Parallel()
 
@@ -372,7 +386,7 @@ func TestAccess_HTTPS(t *testing.T) {
 			name:      "nameSshKeySecret",
 			gitServer: legacyGitServer(codebaseApi.GitProviderGitlab, "git.example.com", 22),
 			data:      map[string]string{"token": "tkn", "username": "bot", "id_rsa": "ssh-key"},
-			wantErr:   "GitServer git-server uses nameSshKeySecret: HTTPS needs secretRef",
+			wantErr:   "GitServer git-server has no secretRef: HTTPS needs it",
 		},
 	}
 

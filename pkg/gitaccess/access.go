@@ -25,7 +25,6 @@ func NewResolver(c client.Reader, newGit gitproviderv2.GitProviderFactory) *Reso
 }
 
 // Resolve reads nothing from the cluster.
-// The field in use selects the mode: secretRef is HTTPS, nameSshKeySecret is SSH.
 // The keys of the GitServer secret never select the mode.
 func (r *Resolver) Resolve(gitServer *codebaseApi.GitServer) *Access {
 	secretName, mode := gitServer.GetSecretNameAndMode()
@@ -124,12 +123,12 @@ func (a *Access) Credentials(ctx context.Context) (Credentials, error) {
 	}, nil
 }
 
-// HTTPS fails on a GitServer with nameSshKeySecret and when the GitServer secret has no username or token.
+// HTTPS fails on a GitServer without secretRef and when the GitServer secret has no username or token.
 // Call it before each API operation. Use the result within 60 seconds.
 func (a *Access) HTTPS(ctx context.Context) (HTTPS, error) {
 	https, ok := a.transport.(httpsTransport)
 	if !ok {
-		return HTTPS{}, fmt.Errorf("GitServer %s uses nameSshKeySecret: HTTPS needs secretRef", a.gitServerName)
+		return HTTPS{}, fmt.Errorf("GitServer %s has no secretRef: HTTPS needs it", a.gitServerName)
 	}
 
 	secret, err := a.readGitSecret(ctx)
@@ -185,6 +184,10 @@ func (a *Access) checkKeys(secret *corev1.Secret, keys []string) error {
 }
 
 func (a *Access) readSecret(ctx context.Context) (*corev1.Secret, error) {
+	if a.secretName == "" {
+		return nil, fmt.Errorf("GitServer %s has no secretRef", a.gitServerName)
+	}
+
 	secret := &corev1.Secret{}
 	if err := a.client.Get(ctx, client.ObjectKey{Namespace: a.namespace, Name: a.secretName}, secret); err != nil {
 		return nil, fmt.Errorf("failed to get GitServer secret %s: %w", a.secretName, err)

@@ -1290,8 +1290,6 @@ GitServer is the Schema for the gitservers API.
         <td>object</td>
         <td>
           GitServerSpec defines the desired state of GitServer.<br/>
-          <br/>
-            <i>Validations</i>:<li>has(self.secretRef) != has(self.nameSshKeySecret): exactly one of secretRef and nameSshKeySecret must be set</li>
         </td>
         <td>false</td>
       </tr><tr>
@@ -1364,7 +1362,8 @@ Not used with secretRef.<br/>
           NameSshKeySecret is the name of the Kubernetes secret containing Git repository credentials.
 Git operations use SSH only, with the user from gitUser.
 Not supported with gitProvider github and gerrit: use secretRef.
-Exactly one of secretRef and nameSshKeySecret must be set.
+Not read when secretRef is set.
+A GitServer needs secretRef or nameSshKeySecret: with neither, its status has an error.
 Required keys:
   - token: Git provider access token, used as the API token
   - id_rsa: SSH private key for Git operations
@@ -1379,7 +1378,8 @@ hosts other than github.com, gitlab.com, bitbucket.org and ssh.bitbucket.org mus
         <td>
           SecretRef references the GitServer secret in the namespace of the GitServer.
 Git operations use HTTPS only; the id_rsa key is ignored.
-Exactly one of secretRef and nameSshKeySecret must be set.
+secretRef wins when nameSshKeySecret is also set.
+A GitServer needs secretRef or nameSshKeySecret: with neither, its status has an error.
 Required keys:
   - token: Git provider access token, used as the HTTPS Git password and the API token
   - username: Git user for HTTPS
@@ -1433,7 +1433,8 @@ If not set, a new EventListener and Ingress will be created and used for webhook
 
 SecretRef references the GitServer secret in the namespace of the GitServer.
 Git operations use HTTPS only; the id_rsa key is ignored.
-Exactly one of secretRef and nameSshKeySecret must be set.
+secretRef wins when nameSshKeySecret is also set.
+A GitServer needs secretRef or nameSshKeySecret: with neither, its status has an error.
 Required keys:
   - token: Git provider access token, used as the HTTPS Git password and the API token
   - username: Git user for HTTPS

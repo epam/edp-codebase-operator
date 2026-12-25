@@ -32,6 +32,15 @@ func TestGitServer_GetSecretNameAndMode(t *testing.T) {
 			wantMode: GitServerModeHTTPS,
 		},
 		{
+			name: "secretRef wins over nameSshKeySecret",
+			spec: GitServerSpec{
+				SecretRef:        &GitServerSecretRef{Name: "app-secret"},
+				NameSshKeySecret: "ssh-secret",
+			},
+			wantName: "app-secret",
+			wantMode: GitServerModeHTTPS,
+		},
+		{
 			name:     "nameSshKeySecret selects SSH",
 			spec:     GitServerSpec{NameSshKeySecret: "ssh-secret", GitUser: "git", SshPort: 22},
 			wantName: "ssh-secret",
