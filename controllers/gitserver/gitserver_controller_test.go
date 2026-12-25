@@ -830,6 +830,17 @@ func TestReconcileGitServer_Reconcile_RequiredSecretKeys(t *testing.T) {
 			wantError: "GitServer secret git-secret has no value for required keys: id_rsa",
 		},
 		{
+			name:      "secretRef: gerrit, all keys missing",
+			gitServer: secretRefGitServer(codebaseApi.GitProviderGerrit),
+			data:      map[string]string{},
+			wantError: "GitServer secret git-secret has no value for required keys: token, username, secretString",
+		},
+		{
+			name:      "secretRef: gerrit, id_rsa set, no SSH connection",
+			gitServer: secretRefGitServer(codebaseApi.GitProviderGerrit),
+			data:      map[string]string{"token": "t", "username": "u", "secretString": "s", "id_rsa": testKey},
+		},
+		{
 			name:      "gerrit secret is not checked",
 			gitServer: sshKeyGitServer(codebaseApi.GitProviderGerrit),
 			data:      map[string]string{},
@@ -861,19 +872,6 @@ func TestReconcileGitServer_Reconcile_GitHubRequiresSecretRef(t *testing.T) {
 	assert.False(t, got.Status.Connected)
 	assert.Equal(t, "GitHub requires a GitHub App: set secretRef instead of nameSshKeySecret, "+
 		"see https://docs.kuberocketci.io/docs/operator-guide/upgrade/upgrade-krci-3.18", got.Status.Error)
-}
-
-func TestReconcileGitServer_Reconcile_GerritRequiresNameSshKeySecret(t *testing.T) {
-	t.Parallel()
-
-	gs := secretRefGitServer(codebaseApi.GitProviderGerrit)
-	secret := gitSecret(map[string]string{"token": "t", "username": "u", "secretString": "s", "id_rsa": testKey})
-
-	got := reconcileGitServer(t, newGitServerClient(t, gs, secret), gs)
-
-	assert.Equal(t, "failed", got.Status.Status)
-	assert.False(t, got.Status.Connected)
-	assert.Equal(t, "secretRef is not supported with gitProvider gerrit: use nameSshKeySecret", got.Status.Error)
 }
 
 func TestReconcileGitServer_Reconcile_MissingSecret(t *testing.T) {

@@ -173,7 +173,7 @@ func TestPutProject_ServeRequest_GitServerMode(t *testing.T) {
 				return api, nil
 			}
 
-			h := NewPutProject(k8sClient, gerritMocks.NewMockClient(t), apiFactory, gitFactory)
+			h := NewPutProject(k8sClient, gerritMocks.NewMockClient(t), nil, apiFactory, gitFactory)
 
 			require.NoError(t, h.ServeRequest(ctrl.LoggerInto(context.Background(), logr.Discard()), codebase))
 
@@ -220,6 +220,7 @@ func TestPutProject_ServeRequest_NameSshKeySecretEmptyToken(t *testing.T) {
 	h := NewPutProject(
 		k8sClient,
 		gerritMocks.NewMockClient(t),
+		nil,
 		func(*codebaseApi.GitServer, string) (gitprovider.GitProjectProvider, error) {
 			t.Error("API client built with an empty token")
 

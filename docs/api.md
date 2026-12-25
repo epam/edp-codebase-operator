@@ -1291,7 +1291,7 @@ GitServer is the Schema for the gitservers API.
         <td>
           GitServerSpec defines the desired state of GitServer.<br/>
           <br/>
-            <i>Validations</i>:<li>has(self.secretRef) != has(self.nameSshKeySecret): exactly one of secretRef and nameSshKeySecret must be set</li><li>!has(self.secretRef) || !has(self.gitProvider) || self.gitProvider != 'gerrit': secretRef is not supported with gitProvider gerrit: use nameSshKeySecret</li>
+            <i>Validations</i>:<li>has(self.secretRef) != has(self.nameSshKeySecret): exactly one of secretRef and nameSshKeySecret must be set</li>
         </td>
         <td>false</td>
       </tr><tr>
@@ -1380,7 +1380,6 @@ hosts other than github.com, gitlab.com, bitbucket.org and ssh.bitbucket.org mus
         <td>
           SecretRef references the GitServer secret in the namespace of the GitServer.
 Git operations use HTTPS only; the id_rsa key is ignored.
-Not supported with gitProvider gerrit: use nameSshKeySecret.
 Exactly one of secretRef and nameSshKeySecret must be set.
 Required keys:
   - token: Git provider access token, used as the HTTPS Git password and the API token
@@ -1435,7 +1434,6 @@ If not set, a new EventListener and Ingress will be created and used for webhook
 
 SecretRef references the GitServer secret in the namespace of the GitServer.
 Git operations use HTTPS only; the id_rsa key is ignored.
-Not supported with gitProvider gerrit: use nameSshKeySecret.
 Exactly one of secretRef and nameSshKeySecret must be set.
 Required keys:
   - token: Git provider access token, used as the HTTPS Git password and the API token

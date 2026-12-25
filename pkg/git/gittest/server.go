@@ -31,8 +31,10 @@ type Server struct {
 	URL  string
 	Root string
 
+	client   *http.Client
 	mu       sync.Mutex
 	requests []Request
+	mux      *http.ServeMux
 }
 
 // authorize returns false to answer a request with 401. Nil: all requests pass.
@@ -55,6 +57,9 @@ func NewServer(t *testing.T, authorize func(Request) bool, pushed func()) *Serve
 		Env:  []string{"GIT_PROJECT_ROOT=" + s.Root, "GIT_HTTP_EXPORT_ALL=1"},
 	}
 
+	s.mux = http.NewServeMux()
+	s.mux.Handle("/", backend)
+
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		user, token, _ := r.BasicAuth()
 		req := Request{Proto: r.Proto, Path: r.URL.Path, User: user, Token: token}
@@ -70,7 +75,7 @@ func NewServer(t *testing.T, authorize func(Request) bool, pushed func()) *Serve
 			return
 		}
 
-		backend.ServeHTTP(w, r)
+		s.mux.ServeHTTP(w, r)
 
 		if pushed != nil && r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/git-receive-pack") {
 			pushed()
@@ -81,6 +86,7 @@ func NewServer(t *testing.T, authorize func(Request) bool, pushed func()) *Serve
 	t.Cleanup(srv.Close)
 
 	s.URL = srv.URL
+	s.client = srv.Client()
 
 	caFile := filepath.Join(t.TempDir(), "ca.crt")
 	caPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})
@@ -96,6 +102,17 @@ func NewServer(t *testing.T, authorize func(Request) bool, pushed func()) *Serve
 	t.Cleanup(func() { client.InstallProtocol("https", githttp.DefaultClient) })
 
 	return s
+}
+
+// Client returns a new client that trusts the server certificate.
+func (s *Server) Client() *http.Client {
+	return &http.Client{Transport: s.client.Transport}
+}
+
+// Handle serves the paths under pathPrefix with h instead of the Git repositories.
+// pathPrefix ends with a slash.
+func (s *Server) Handle(pathPrefix string, h http.Handler) {
+	s.mux.Handle(pathPrefix, h)
 }
 
 func (s *Server) Requests(pathPrefix string) []Request {

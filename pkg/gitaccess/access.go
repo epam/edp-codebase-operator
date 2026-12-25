@@ -31,12 +31,13 @@ func (r *Resolver) Resolve(gitServer *codebaseApi.GitServer) *Access {
 	secretName, mode := gitServer.GetSecretNameAndMode()
 
 	access := &Access{
-		client:     r.client,
-		newGit:     r.newGit,
-		namespace:  gitServer.Namespace,
-		provider:   gitServer.Spec.GitProvider,
-		secretName: secretName,
-		mode:       mode,
+		client:        r.client,
+		newGit:        r.newGit,
+		namespace:     gitServer.Namespace,
+		gitServerName: gitServer.Name,
+		provider:      gitServer.Spec.GitProvider,
+		secretName:    secretName,
+		mode:          mode,
 	}
 
 	if mode == codebaseApi.GitServerModeHTTPS {
@@ -49,13 +50,14 @@ func (r *Resolver) Resolve(gitServer *codebaseApi.GitServer) *Access {
 }
 
 type Access struct {
-	client     client.Reader
-	newGit     gitproviderv2.GitProviderFactory
-	namespace  string
-	provider   string
-	secretName string
-	mode       codebaseApi.GitServerMode
-	transport  transport
+	client        client.Reader
+	newGit        gitproviderv2.GitProviderFactory
+	namespace     string
+	gitServerName string
+	provider      string
+	secretName    string
+	mode          codebaseApi.GitServerMode
+	transport     transport
 }
 
 type Credentials struct {
@@ -71,6 +73,14 @@ type SSH struct {
 	Port int32
 	User string
 	Key  string
+}
+
+// HTTPS is the address of a Git server and the credentials for Basic authentication.
+type HTTPS struct {
+	// URL has no path and no trailing slash.
+	URL      string
+	Username string
+	Token    string
 }
 
 func (a *Access) SecretName() string {
@@ -114,15 +124,41 @@ func (a *Access) Credentials(ctx context.Context) (Credentials, error) {
 	}, nil
 }
 
-// The Gerrit secret is outside the GitServer secret format: it has no required keys.
+// HTTPS fails on a legacy GitServer and when the GitServer secret has no username or token.
+// Call it before each API operation. Use the result within 60 seconds.
+func (a *Access) HTTPS(ctx context.Context) (HTTPS, error) {
+	https, ok := a.transport.(httpsTransport)
+	if !ok {
+		return HTTPS{}, fmt.Errorf("GitServer %s uses nameSshKeySecret: HTTPS needs secretRef", a.gitServerName)
+	}
+
+	secret, err := a.readGitSecret(ctx)
+	if err != nil {
+		return HTTPS{}, err
+	}
+
+	cfg := https.gitConfig(secret)
+
+	return HTTPS{URL: https.gitServer.GetHTTPSURL(), Username: cfg.Username, Token: cfg.Token}, nil
+}
+
+func (a *Access) readGitSecret(ctx context.Context) (*corev1.Secret, error) {
+	secret, err := a.readSecret(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := a.checkKeys(secret, a.transport.requiredGitKeys()); err != nil {
+		return nil, err
+	}
+
+	return secret, nil
+}
+
 func (a *Access) CheckSecret(ctx context.Context) error {
 	secret, err := a.readSecret(ctx)
 	if err != nil {
 		return err
-	}
-
-	if a.provider == codebaseApi.GitProviderGerrit {
-		return nil
 	}
 
 	return a.checkKeys(secret, a.transport.requiredKeys())

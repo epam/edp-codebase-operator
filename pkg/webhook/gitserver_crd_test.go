@@ -45,20 +45,13 @@ var _ = Describe("GitServer CRD", func() {
 		Entry("secretRef with gitlab", map[string]any{
 			"secretRef": map[string]any{"name": "git-secret"}, "gitProvider": "gitlab",
 		}),
+		Entry("secretRef with gerrit", map[string]any{
+			"secretRef": map[string]any{"name": "git-secret"}, "gitProvider": "gerrit",
+		}),
 		Entry("nameSshKeySecret with gerrit", map[string]any{
 			"nameSshKeySecret": "git-secret", "gitProvider": "gerrit", "sshPort": int64(29418),
 		}),
 	)
-
-	It("rejects secretRef with gerrit", func() {
-		err := k8sClient.Create(ctx, newGitServer(map[string]any{
-			"secretRef": map[string]any{"name": "git-secret"}, "gitProvider": "gerrit",
-		}))
-
-		Expect(apierrors.IsInvalid(err)).To(BeTrue(), "got: %v", err)
-		Expect(err).To(MatchError(ContainSubstring(
-			"secretRef is not supported with gitProvider gerrit: use nameSshKeySecret")))
-	})
 
 	DescribeTable("rejects a GitServer with an ambiguous or missing secret name",
 		func(spec map[string]any, message string) {

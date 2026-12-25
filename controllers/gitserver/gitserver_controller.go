@@ -29,14 +29,8 @@ const (
 	upgradeGuideURL = "https://docs.kuberocketci.io/docs/operator-guide/upgrade/upgrade-krci-3.18"
 )
 
-var (
-	errGitHubRequiresSecretRef = errors.New(
-		"GitHub requires a GitHub App: set secretRef instead of nameSshKeySecret, see " + upgradeGuideURL,
-	)
-
-	errGerritRequiresNameSSHKeySecret = errors.New(
-		"secretRef is not supported with gitProvider gerrit: use nameSshKeySecret",
-	)
+var errGitHubRequiresSecretRef = errors.New(
+	"GitHub requires a GitHub App: set secretRef instead of nameSshKeySecret, see " + upgradeGuideURL,
 )
 
 func NewReconcileGitServer(c client.Client) *ReconcileGitServer {
@@ -211,10 +205,6 @@ func (r *ReconcileGitServer) checkGitServer(ctx context.Context, gitServer *code
 
 	if gitServer.Spec.GitProvider == codebaseApi.GitProviderGithub && access.Mode() == codebaseApi.GitServerModeSSH {
 		return errGitHubRequiresSecretRef
-	}
-
-	if gitServer.Spec.GitProvider == codebaseApi.GitProviderGerrit && access.Mode() == codebaseApi.GitServerModeHTTPS {
-		return errGerritRequiresNameSSHKeySecret
 	}
 
 	if err := access.CheckSecret(ctx); err != nil {

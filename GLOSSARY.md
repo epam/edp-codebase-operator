@@ -55,7 +55,7 @@ The kind of Git host: `gerrit`, `github`, `gitlab` or `bitbucket`. It selects th
 _Avoid_: VCS type, platform
 
 **GitServer secret**:
-The one Secret a GitServer authenticates with. It holds `token` (the raw credential: HTTPS Git password and API token), `username` (the HTTPS Git user), `secretString` (webhook secret) and, on a legacy GitServer, `id_rsa` (SSH key). Each key means the same for GitHub, GitLab and Bitbucket; the Gerrit secret is outside this format. Whoever creates the Secret writes it; the platform only reads it.
+The one Secret a GitServer authenticates with. It holds `token` (the raw credential: HTTPS Git password and API token), `username` (the HTTPS Git user), `secretString` (webhook secret) and, on a legacy GitServer, `id_rsa` (SSH key). Each key means the same for GitHub, GitLab, Bitbucket and Gerrit; the secret of a legacy Gerrit GitServer is outside this format. Whoever creates the Secret writes it; the platform only reads it.
 _Avoid_: SSH key secret, credentials secret
 
 **Legacy GitServer**:

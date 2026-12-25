@@ -81,7 +81,12 @@ func (m sshTransport) ssh(secret *corev1.Secret) SSH {
 	}
 }
 
-func (sshTransport) requiredKeys() []string {
+// The secret of a legacy Gerrit GitServer is outside the GitServer secret format.
+func (m sshTransport) requiredKeys() []string {
+	if m.gitServer.Spec.GitProvider == codebaseApi.GitProviderGerrit {
+		return nil
+	}
+
 	return []string{
 		util.GitServerSecretTokenField,
 		util.GitServerSecretWebhookSecretField,

@@ -126,7 +126,7 @@ func TestPutProject_ServeRequest_GitHubApp(t *testing.T) {
 			}
 			gitFactory := func(gitproviderv2.Config) gitproviderv2.Git { return git }
 
-			err := NewPutProject(k8sClient, gerritMocks.NewMockClient(t), apiFactory, gitFactory).
+			err := NewPutProject(k8sClient, gerritMocks.NewMockClient(t), nil, apiFactory, gitFactory).
 				ServeRequest(ctrl.LoggerInto(context.Background(), logr.Discard()), codebase)
 
 			calls := httpmock.GetCallCountInfo()
