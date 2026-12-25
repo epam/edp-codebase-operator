@@ -345,3 +345,59 @@ func TestAccess_PushRepository_ReadsSecretForEachBatch(t *testing.T) {
 	assert.Greater(t, pushes.Load(), int32(3))
 	assert.Equal(t, gittest.Refs(t, dir), gittest.Refs(t, bare))
 }
+
+func TestAccess_HTTPS(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name      string
+		gitServer *codebaseApi.GitServer
+		data      map[string]string
+		want      gitaccess.HTTPS
+		wantErr   string
+	}{
+		{
+			name:      "gerrit with secretRef",
+			gitServer: httpsGitServer(codebaseApi.GitProviderGerrit, 443),
+			data:      map[string]string{"token": "tkn", "username": "bot", "secretString": "s", "id_rsa": "ssh-key"},
+			want:      gitaccess.HTTPS{URL: "https://git.example.com", Username: "bot", Token: "tkn"},
+		},
+		{
+			name:      "port is not 443",
+			gitServer: httpsGitServer(codebaseApi.GitProviderGerrit, 8443),
+			data:      map[string]string{"token": "tkn", "username": "bot"},
+			want:      gitaccess.HTTPS{URL: "https://git.example.com:8443", Username: "bot", Token: "tkn"},
+		},
+		{
+			name:      "empty token",
+			gitServer: httpsGitServer(codebaseApi.GitProviderGerrit, 443),
+			data:      map[string]string{"token": "", "username": "bot"},
+			wantErr:   "GitServer secret git-secret has no value for required keys: token",
+		},
+		{
+			name:      "nameSshKeySecret",
+			gitServer: legacyGitServer(codebaseApi.GitProviderGerrit, "gerrit.example.com", 29418),
+			data:      map[string]string{"token": "tkn", "username": "bot", "id_rsa": "ssh-key"},
+			wantErr:   "GitServer git-server uses nameSshKeySecret: HTTPS needs secretRef",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := gitaccess.NewResolver(newClient(t, gitServerSecret(tt.data)), (&gitFactory{}).new).
+				Resolve(tt.gitServer).
+				HTTPS(context.Background())
+
+			if tt.wantErr != "" {
+				require.EqualError(t, err, tt.wantErr)
+
+				return
+			}
+
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}

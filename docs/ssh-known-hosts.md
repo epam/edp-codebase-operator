@@ -2,8 +2,8 @@
 
 Every SSH connection the codebase-operator makes to a git server is verified
 against a `known_hosts` file. This includes repository clone, fetch and push,
-the packless branch operations, the GitServer connectivity check, and Gerrit
-administrative commands.
+the packless branch operations, the GitServer connectivity check, and the
+administrative commands of a Gerrit GitServer with `nameSshKeySecret`.
 
 **Verification cannot be disabled.** An operator that accepts any host key can be
 made to hand source code and credentials to whoever controls the network path.
@@ -17,7 +17,7 @@ The field that names the GitServer secret selects the transport:
 
 The keys of the secret do not select the transport: a GitServer with
 `nameSshKeySecret` and a secret without `id_rsa` does not fall back to HTTPS.
-GitHub GitServers need `secretRef`; Gerrit GitServers need `nameSshKeySecret`.
+GitHub GitServers need `secretRef`.
 
 ## Where the host keys live
 
@@ -90,7 +90,7 @@ Pin the port the operator actually connects on, which is not always
 
 | Operation | Port used | known_hosts entry |
 |---|---|---|
-| GitServer connectivity check, and all Gerrit access | `spec.sshPort` | `[git.example.com]:2222 ...` |
+| GitServer connectivity check, and all SSH access to Gerrit | `spec.sshPort` | `[git.example.com]:2222 ...` |
 | Repository clone, fetch, push and branch operations for gitlab and bitbucket providers | always 22 | `git.example.com ...` |
 
 The second row is a consequence of the repository URL format for those

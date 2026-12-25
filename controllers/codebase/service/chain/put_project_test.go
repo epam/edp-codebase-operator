@@ -1243,6 +1243,7 @@ func TestPutProject_ServeRequest(t *testing.T) {
 			h := NewPutProject(
 				k8sClient,
 				gerritMocks.NewMockClient(t),
+				nil,
 				tt.gitProvider(t),
 				tt.gitProviderFactory(t),
 			)
@@ -1725,6 +1726,7 @@ func TestPutProject_ServeRequest_Gerrit(t *testing.T) {
 			h := NewPutProject(
 				k8sClient,
 				tt.gerritClient(t),
+				nil,
 				func(gitServer *codebaseApi.GitServer, token string) (gitprovider.GitProjectProvider, error) {
 					return mocks.NewMockGitProjectProvider(t), nil
 				},

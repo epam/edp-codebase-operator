@@ -33,7 +33,6 @@ type GitServerSecretRef struct {
 
 // GitServerSpec defines the desired state of GitServer.
 // +kubebuilder:validation:XValidation:rule="has(self.secretRef) != has(self.nameSshKeySecret)",message="exactly one of secretRef and nameSshKeySecret must be set"
-// +kubebuilder:validation:XValidation:rule="!has(self.secretRef) || !has(self.gitProvider) || self.gitProvider != 'gerrit'",message="secretRef is not supported with gitProvider gerrit: use nameSshKeySecret"
 type GitServerSpec struct {
 	GitHost string `json:"gitHost"`
 
@@ -53,7 +52,6 @@ type GitServerSpec struct {
 
 	// SecretRef references the GitServer secret in the namespace of the GitServer.
 	// Git operations use HTTPS only; the id_rsa key is ignored.
-	// Not supported with gitProvider gerrit: use nameSshKeySecret.
 	// Exactly one of secretRef and nameSshKeySecret must be set.
 	// Required keys:
 	//   - token: Git provider access token, used as the HTTPS Git password and the API token
@@ -158,15 +156,20 @@ func (in *GitServer) GetSecretNameAndMode() (name string, mode GitServerMode) {
 	return in.Spec.NameSshKeySecret, GitServerModeSSH
 }
 
-// The leading slash of gitURLPath is optional. Port 443 and an unset port are omitted.
+// The leading slash of gitURLPath is optional.
 func (in *GitServer) GetHTTPSRepositoryURL(gitURLPath string) string {
+	return fmt.Sprintf("%s/%s.git", in.GetHTTPSURL(), strings.TrimPrefix(gitURLPath, "/"))
+}
+
+// GetHTTPSURL returns no trailing slash. Port 443 and an unset port are omitted.
+func (in *GitServer) GetHTTPSURL() string {
 	host := in.Spec.GitHost
 
 	if in.Spec.HttpsPort != 0 && in.Spec.HttpsPort != defaultHTTPSPort {
 		host = fmt.Sprintf("%s:%d", host, in.Spec.HttpsPort)
 	}
 
-	return fmt.Sprintf("https://%s/%s.git", host, strings.TrimPrefix(gitURLPath, "/"))
+	return "https://" + host
 }
 
 // +kubebuilder:object:root=true

@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
+	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/go-logr/logr"
@@ -19,6 +22,7 @@ import (
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
 	"github.com/epam/edp-codebase-operator/v2/controllers/codebasebranch/service"
 	gitproviderv2 "github.com/epam/edp-codebase-operator/v2/pkg/git"
+	"github.com/epam/edp-codebase-operator/v2/pkg/git/gittest"
 	gitServerMocks "github.com/epam/edp-codebase-operator/v2/pkg/git/mocks"
 	"github.com/epam/edp-codebase-operator/v2/pkg/util"
 )
@@ -510,6 +514,20 @@ func TestPutBranchInGit_GitServerMode(t *testing.T) {
 			},
 		},
 		{
+			name: "gerrit with secretRef: HTTPS with the secret username and token, id_rsa ignored",
+			spec: codebaseApi.GitServerSpec{
+				GitProvider: codebaseApi.GitProviderGerrit,
+				GitHost:     "gerrit.example.com",
+				HttpsPort:   443,
+				SecretRef:   &codebaseApi.GitServerSecretRef{Name: "secret"},
+			},
+			wantURL: "https://gerrit.example.com/group/test-app.git",
+			wantConfig: gitproviderv2.Config{
+				Token:    "tkn",
+				Username: "bot",
+			},
+		},
+		{
 			name: "nameSshKeySecret: SSH with gitUser, port 22 without sshPort",
 			spec: codebaseApi.GitServerSpec{
 				GitProvider:      codebaseApi.GitProviderGitlab,
@@ -589,4 +607,72 @@ func TestPutBranchInGit_GitServerMode(t *testing.T) {
 			assert.Equal(t, codebaseApi.CodebaseBranchGitStatusBranchCreated, cb.Status.Git)
 		})
 	}
+}
+
+func TestPutBranchInGit_GerritSecretRef(t *testing.T) {
+	srv := gittest.NewServer(t, func(r gittest.Request) bool { return r.User == "bot" && r.Token == "tkn" }, nil)
+	bare := srv.InitBare(t, "group/test-app.git", "0")
+
+	seed := filepath.Join(t.TempDir(), "seed")
+	gittest.Run(t, "init", "--quiet", "-b", "main", seed)
+	gittest.CommitBlob(t, seed, "base", 100)
+	gittest.Run(t, "-C", bare, "fetch", "--quiet", seed, "main:main")
+
+	u, err := url.Parse(srv.URL)
+	require.NoError(t, err)
+
+	port, err := strconv.ParseInt(u.Port(), 10, 32)
+	require.NoError(t, err)
+
+	branch := &codebaseApi.CodebaseBranch{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-app-release", Namespace: "default"},
+		Spec:       codebaseApi.CodebaseBranchSpec{CodebaseName: "test-app", BranchName: "release/1.0"},
+	}
+
+	scheme := runtime.NewScheme()
+	require.NoError(t, codebaseApi.AddToScheme(scheme))
+	require.NoError(t, coreV1.AddToScheme(scheme))
+
+	k8sClient := fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithObjects(
+			branch,
+			&codebaseApi.Codebase{
+				ObjectMeta: metav1.ObjectMeta{Name: "test-app", Namespace: "default"},
+				Spec: codebaseApi.CodebaseSpec{
+					GitServer:     "gerrit",
+					GitUrlPath:    "/group/test-app",
+					DefaultBranch: "main",
+				},
+				Status: codebaseApi.CodebaseStatus{Available: true},
+			},
+			&codebaseApi.GitServer{
+				ObjectMeta: metav1.ObjectMeta{Name: "gerrit", Namespace: "default"},
+				Spec: codebaseApi.GitServerSpec{
+					GitProvider: codebaseApi.GitProviderGerrit,
+					GitHost:     u.Hostname(),
+					HttpsPort:   int32(port),
+					SecretRef:   &codebaseApi.GitServerSecretRef{Name: "ci-gerrit"},
+				},
+			},
+			&coreV1.Secret{
+				ObjectMeta: metav1.ObjectMeta{Name: "ci-gerrit", Namespace: "default"},
+				Data: map[string][]byte{
+					util.GitServerSecretTokenField:    []byte("tkn"),
+					util.GitServerSecretUserNameField: []byte("bot"),
+				},
+			},
+		).
+		WithStatusSubresource(branch).
+		Build()
+
+	require.NoError(t, PutBranchInGit{
+		Client:             k8sClient,
+		GitProviderFactory: gitproviderv2.NewGitProviderFactory,
+	}.ServeRequest(ctrl.LoggerInto(context.Background(), logr.Discard()), branch))
+
+	assert.Equal(t, codebaseApi.CodebaseBranchGitStatusBranchCreated, branch.Status.Git)
+	assert.Equal(t,
+		gittest.Run(t, "-C", bare, "rev-parse", "main"),
+		gittest.Run(t, "-C", bare, "rev-parse", "release/1.0"))
 }

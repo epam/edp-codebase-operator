@@ -102,6 +102,7 @@ func newBatchedClone(t *testing.T) *batchedClone {
 	c.handler = NewPutProject(
 		c.k8sClient,
 		gerritMocks.NewMockClient(t),
+		nil,
 		func(*codebaseApi.GitServer, string) (gitprovider.GitProjectProvider, error) { return c.api, nil },
 		gitproviderv2.NewGitProviderFactory,
 	)

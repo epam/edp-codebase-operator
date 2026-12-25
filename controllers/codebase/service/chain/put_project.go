@@ -25,6 +25,7 @@ import (
 type PutProject struct {
 	k8sClient             client.Client
 	gerritClient          gerrit.Client
+	gerritREST            gerritProjects
 	gitApiProjectProvider func(gitServer *codebaseApi.GitServer, token string) (gitprovider.GitProjectProvider, error)
 	gitProviderFactory    gitproviderv2.GitProviderFactory
 	gitProviderNoAuth     gitproviderv2.Git
@@ -42,12 +43,14 @@ var (
 func NewPutProject(
 	c client.Client,
 	gerritProvider gerrit.Client,
+	gerritREST gerritProjects,
 	gitApiProjectProvider func(gitServer *codebaseApi.GitServer, token string) (gitprovider.GitProjectProvider, error),
 	gitProviderFactory gitproviderv2.GitProviderFactory,
 ) *PutProject {
 	return &PutProject{
 		k8sClient:             c,
 		gerritClient:          gerritProvider,
+		gerritREST:            gerritREST,
 		gitApiProjectProvider: gitApiProjectProvider,
 		gitProviderFactory:    gitProviderFactory,
 		gitProviderNoAuth:     gitProviderFactory(gitproviderv2.Config{}),
@@ -414,19 +417,9 @@ func (h *PutProject) createGerritProject(
 
 	log.Info("Start creating project in Gerrit")
 
-	creds, err := repoContext.Access.Credentials(ctx)
-	if err != nil {
-		return err
-	}
+	projects := h.gerritProjects(repoContext.Access)
 
-	projectExist, err := h.gerritClient.CheckProjectExist(
-		creds.SSH.Port,
-		creds.SSH.Key,
-		creds.SSH.Host,
-		creds.SSH.User,
-		projectName,
-		log,
-	)
+	projectExist, err := projects.ProjectExists(ctx, repoContext.Access, projectName)
 	if err != nil {
 		return fmt.Errorf("failed to check if project exist in Gerrit: %w", err)
 	}
@@ -436,20 +429,7 @@ func (h *PutProject) createGerritProject(
 		return nil
 	}
 
-	creds, err = repoContext.Access.Credentials(ctx)
-	if err != nil {
-		return err
-	}
-
-	err = h.gerritClient.CreateProject(
-		creds.SSH.Port,
-		creds.SSH.Key,
-		creds.SSH.Host,
-		creds.SSH.User,
-		projectName,
-		log,
-	)
-	if err != nil {
+	if err = projects.CreateProject(ctx, repoContext.Access, projectName); err != nil {
 		return fmt.Errorf("failed to create gerrit project: %w", err)
 	}
 
@@ -614,21 +594,12 @@ func (h *PutProject) setDefaultBranch(
 	if gitServer.Spec.GitProvider == codebaseApi.GitProviderGerrit {
 		log.Info("Set HEAD to default branch in Gerrit")
 
-		creds, err := repoContext.Access.Credentials(ctx)
-		if err != nil {
-			return err
-		}
-
-		err = h.gerritClient.SetHeadToBranch(
-			creds.SSH.Port,
-			creds.SSH.Key,
-			creds.SSH.Host,
-			creds.SSH.User,
+		if err := h.gerritProjects(repoContext.Access).SetHead(
+			ctx,
+			repoContext.Access,
 			codebase.Spec.GetProjectID(),
 			codebase.Spec.DefaultBranch,
-			log,
-		)
-		if err != nil {
+		); err != nil {
 			return fmt.Errorf(
 				"set remote HEAD for codebase %s to default branch %s has been failed: %w",
 				codebase.Spec.GetProjectID(),

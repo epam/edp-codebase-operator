@@ -95,7 +95,6 @@ spec:
                 description: |-
                   SecretRef references the GitServer secret in the namespace of the GitServer.
                   Git operations use HTTPS only; the id_rsa key is ignored.
-                  Not supported with gitProvider gerrit: use nameSshKeySecret.
                   Exactly one of secretRef and nameSshKeySecret must be set.
                   Required keys:
                     - token: Git provider access token, used as the HTTPS Git password and the API token
@@ -140,9 +139,6 @@ spec:
             x-kubernetes-validations:
             - message: exactly one of secretRef and nameSshKeySecret must be set
               rule: has(self.secretRef) != has(self.nameSshKeySecret)
-            - message: 'secretRef is not supported with gitProvider gerrit: use nameSshKeySecret'
-              rule: '!has(self.secretRef) || !has(self.gitProvider) || self.gitProvider
-                != ''gerrit'''
           status:
             description: GitServerStatus defines the observed state of GitServer.
             properties:

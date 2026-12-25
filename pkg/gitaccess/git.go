@@ -14,12 +14,8 @@ type git struct {
 }
 
 func (g *git) fresh(ctx context.Context) (gitproviderv2.Git, error) {
-	secret, err := g.access.readSecret(ctx)
+	secret, err := g.access.readGitSecret(ctx)
 	if err != nil {
-		return nil, err
-	}
-
-	if err := g.access.checkKeys(secret, g.access.transport.requiredGitKeys()); err != nil {
 		return nil, err
 	}
 
