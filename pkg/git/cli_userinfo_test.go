@@ -25,9 +25,10 @@ func TestCLIGitProvider_Clone_URLUserInfoNotPrinted(t *testing.T) {
 	}))
 
 	for name, repoURL := range map[string]string{
-		"server error":      strings.Replace(srv.URL, "://", "://s3cretuser:s3cret@", 1) + "/broken/a.git",
-		"slash in password": "https://user:pa/s3cret@host.invalid/o/a.git",
-		"space in password": "https://user:pa s3cret@host.invalid/o/a.git",
+		"server error":       strings.Replace(srv.URL, "://", "://s3cretuser:s3cret@", 1) + "/broken/a.git",
+		"unreachable server": "https://s3cretuser:s3cret@127.0.0.1:1/o/a.git",
+		"slash in password":  "https://user:pa/s3cret@host.invalid/o/a.git",
+		"space in password":  "https://user:pa s3cret@host.invalid/o/a.git",
 	} {
 		t.Run(name, func(t *testing.T) {
 			assertUserInfoNotPrinted(t, func(ctx context.Context) error {

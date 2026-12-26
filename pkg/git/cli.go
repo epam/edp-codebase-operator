@@ -145,7 +145,7 @@ func (p *CLIGitProvider) Clone(ctx context.Context, repoURL, destination string)
 		return fmt.Errorf("failed to inspect clone destination: %w", err)
 	}
 
-	if err = p.runRemote(ctx, repoURL, "clone", "--", repoURL, destination); err != nil {
+	if err = p.runRemote(ctx, repoURL, transport.UploadPackServiceName, "clone", "--", repoURL, destination); err != nil {
 		return cleanupClone(destination, state,
 			fmt.Errorf("failed to clone repository: %w", remoteErr(err, repoURL)))
 	}
@@ -285,7 +285,7 @@ func (p *CLIGitProvider) Push(ctx context.Context, directory string, refspecs ..
 		args := append([]string{"-C", directory, "-c", "http.version=HTTP/1.1", "push"}, options...)
 		args = append(args, "--", "origin")
 
-		return p.runRemote(ctx, origin, append(args, refspecs...)...)
+		return p.runRemote(ctx, origin, transport.ReceivePackServiceName, append(args, refspecs...)...)
 	}
 
 	err = push("--atomic")
@@ -427,7 +427,7 @@ func (p *CLIGitProvider) fetchOrigin(ctx context.Context, directory string) erro
 		return fmt.Errorf("failed to fetch: %w", err)
 	}
 
-	err = p.runRemote(ctx, origin, "-C", directory, "fetch", "--quiet", "origin",
+	err = p.runRemote(ctx, origin, transport.UploadPackServiceName, "-C", directory, "fetch", "--quiet", "origin",
 		refSpecFetchBranches, refSpecFetchTags, "--update-head-ok")
 	if err != nil {
 		return fmt.Errorf("failed to fetch: %w", remoteErr(err, origin))
@@ -446,7 +446,7 @@ func (p *CLIGitProvider) FetchObjects(ctx context.Context, directory string, ref
 		"-C", directory, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--refmap=", "--", "origin",
 	}, refs...)
 
-	if err := p.runRemote(ctx, origin, args...); err != nil {
+	if err := p.runRemote(ctx, origin, transport.UploadPackServiceName, args...); err != nil {
 		return fmt.Errorf("failed to fetch objects: %w", remoteErr(err, origin))
 	}
 
@@ -491,8 +491,13 @@ func (p *CLIGitProvider) originURL(ctx context.Context, directory string) (strin
 
 // runRemote executes git with the provider's auth and returns an error carrying redacted output.
 // remoteURL scopes the token to the remote host. Callers wrap the error with remoteErr.
-func (p *CLIGitProvider) runRemote(ctx context.Context, remoteURL string, args ...string) error {
-	env, cleanup, err := p.buildEnv(remoteURL)
+func (p *CLIGitProvider) runRemote(ctx context.Context, remoteURL, service string, args ...string) error {
+	redirects, err := p.redirectConfig(ctx, remoteURL, service)
+	if err != nil {
+		return err
+	}
+
+	env, cleanup, err := p.buildEnv(remoteURL, redirects...)
 	if err != nil {
 		return fmt.Errorf("failed to get authentication: %w", err)
 	}
@@ -837,8 +842,13 @@ func gitEnv(extra ...gitConfig) []string {
 // The token header applies only to remoteURL with scheme http or https.
 // The CA bundle is written only for https remotes. cleanup removes the temporary files
 // and must always be called.
-func (p *CLIGitProvider) buildEnv(remoteURL string) (env []string, cleanup func(), err error) {
+func (p *CLIGitProvider) buildEnv(
+	remoteURL string,
+	extra ...gitConfig,
+) (env []string, cleanup func(), err error) {
 	var files []string
+
+	extra = append(append([]gitConfig{}, remoteConfig...), extra...)
 
 	cleanup = func() {
 		for _, f := range files {
@@ -870,13 +880,11 @@ func (p *CLIGitProvider) buildEnv(remoteURL string) (env []string, cleanup func(
 			files = append(files, keyFile)
 		}
 
-		env = append(gitEnv(remoteConfig...), "GIT_ALLOW_PROTOCOL="+allowedProtocols,
+		env = append(gitEnv(extra...), "GIT_ALLOW_PROTOCOL="+allowedProtocols,
 			"GIT_SSH_COMMAND="+p.sshCommand(keyFile))
 
 		return env, cleanup, nil
 	}
-
-	extra := append([]gitConfig{}, remoteConfig...)
 
 	if scope := httpScope(remoteURL); p.config.Token != "" && scope != "" {
 		extra = append(extra, gitConfig{
@@ -1012,12 +1020,11 @@ func writeTempFile(pattern, content string, dirs ...string) (string, error) {
 	return f.Name(), nil
 }
 
-// writeCABundle writes the roots crypto/x509 trusts as one PEM file and returns its path,
-// or "" when there are none.
+// caBundle returns the roots crypto/x509 trusts as PEM, or nothing when there are none.
 //   - File: SSL_CERT_FILE, else the first readable entry of caFiles.
 //   - Directories: SSL_CERT_DIR, else caDirs; every file, no OpenSSL hashed names required.
 //   - Blocks that do not parse as X.509 certificates are dropped; duplicates are written once.
-func writeCABundle() (string, error) {
+func caBundle() []byte {
 	files := caFiles
 	if f := os.Getenv("SSL_CERT_FILE"); f != "" {
 		files = []string{f}
@@ -1080,11 +1087,16 @@ func writeCABundle() (string, error) {
 		}
 	}
 
-	if bundle.Len() == 0 {
+	return bundle.Bytes()
+}
+
+func writeCABundle() (string, error) {
+	bundle := caBundle()
+	if len(bundle) == 0 {
 		return "", nil
 	}
 
-	path, err := writeTempFile("cabundle", bundle.String())
+	path, err := writeTempFile("cabundle", string(bundle))
 	if err != nil {
 		return "", fmt.Errorf("failed to write CA bundle: %w", err)
 	}

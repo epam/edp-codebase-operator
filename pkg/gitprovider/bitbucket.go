@@ -92,7 +92,11 @@ func (b *BitbucketClient) CreateWebHook(
 				return fmt.Errorf("failed to marshal Bitbucket web hook body: %w", err)
 			}
 
-			req.Body = io.NopCloser(bytes.NewReader(body))
+			// http.Client follows a 307 or 308 with a body only if GetBody is set.
+			req.GetBody = func() (io.ReadCloser, error) {
+				return io.NopCloser(bytes.NewReader(body)), nil
+			}
+			req.Body, _ = req.GetBody()
 
 			return nil
 		},

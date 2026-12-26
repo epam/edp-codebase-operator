@@ -2,6 +2,7 @@ package gitprovider
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -25,6 +26,12 @@ var redirectProviders = []string{
 	codebaseApi.GitProviderGithub,
 	codebaseApi.GitProviderGitlab,
 	codebaseApi.GitProviderBitbucket,
+}
+
+var writeAnswers = map[string]string{
+	codebaseApi.GitProviderGithub:    `{"id":7}`,
+	codebaseApi.GitProviderGitlab:    `{"id":7}`,
+	codebaseApi.GitProviderBitbucket: `{"uuid":"{7}","url":"https://hook.example.com"}`,
 }
 
 // providerWithTransport uses http.DefaultTransport for Bitbucket: the caller must not be a parallel test.
@@ -157,5 +164,108 @@ func TestGitProvider_FollowsRedirectOnSameHost(t *testing.T) {
 			require.NoError(t, err)
 			assert.Contains(t, credential, checkToken)
 		})
+	}
+}
+
+type apiWrite struct{ method, body string }
+
+func newMovedAPI(t *testing.T, answer string, status int) (first, moved *[]apiWrite, transport *http.Transport) {
+	t.Helper()
+
+	first, moved = &[]apiWrite{}, &[]apiWrite{}
+
+	transport = testutils.NewHTTPSTransport(t, func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		request := apiWrite{method: r.Method, body: string(body)}
+
+		w.Header().Set("Content-Type", "application/json")
+
+		if r.URL.Path != movedPath {
+			if r.Method == http.MethodGet {
+				_, _ = io.WriteString(w, `{"id":5}`)
+
+				return
+			}
+
+			*first = append(*first, request)
+
+			http.Redirect(w, r, movedPath, status)
+
+			return
+		}
+
+		*moved = append(*moved, request)
+
+		switch r.Method {
+		case http.MethodDelete:
+			w.WriteHeader(http.StatusNoContent)
+		case http.MethodPost:
+			w.WriteHeader(http.StatusCreated)
+
+			_, _ = io.WriteString(w, answer)
+		default:
+			_, _ = io.WriteString(w, answer)
+		}
+	})
+
+	return first, moved, transport
+}
+
+func TestGitProvider_WriteAfterRedirectOnSameHost(t *testing.T) {
+	const defaultBranchOperation = "set default branch"
+
+	operations := map[string]func(provider GitProvider, apiURL string) error{
+		"create webhook": func(provider GitProvider, apiURL string) error {
+			hook, err := provider.CreateWebHook(
+				context.Background(), apiURL, checkToken, "o/r", "hook-secret", "https://hook.example.com", false,
+			)
+			if err == nil && !strings.Contains(hook.ID, "7") {
+				return fmt.Errorf("webhook ID is %q", hook.ID)
+			}
+
+			return err
+		},
+		"delete webhook": func(provider GitProvider, apiURL string) error {
+			return provider.DeleteWebHook(context.Background(), apiURL, checkToken, "o/r", "7")
+		},
+		"create project": func(provider GitProvider, apiURL string) error {
+			return provider.CreateProject(context.Background(), apiURL, checkToken, "o/r", RepositorySettings{})
+		},
+		defaultBranchOperation: func(provider GitProvider, apiURL string) error {
+			return provider.SetDefaultBranch(context.Background(), apiURL, checkToken, "o/r", "main")
+		},
+	}
+
+	for _, name := range redirectProviders {
+		for operationName, operation := range operations {
+			if name == codebaseApi.GitProviderBitbucket && operationName == defaultBranchOperation {
+				continue
+			}
+
+			for _, status := range []int{http.StatusFound, http.StatusTemporaryRedirect} {
+				t.Run(fmt.Sprintf("%s/%s/%d", name, operationName, status), func(t *testing.T) {
+					first, moved, transport := newMovedAPI(t, writeAnswers[name], status)
+					provider, apiURL := providerWithTransport(t, name, transport)
+
+					err := operation(provider, apiURL.String())
+
+					if status == http.StatusTemporaryRedirect {
+						require.NoError(t, err)
+						assert.NotEmpty(t, *first)
+						assert.Equal(t, *first, *moved)
+
+						return
+					}
+
+					require.Len(t, *first, 1)
+					assert.Empty(t, *moved)
+					require.ErrorContains(t, err, fmt.Sprintf(
+						"refused the redirect from https://%s: status %d changes the %s request to a GET",
+						apiURL.Host, status, (*first)[0].method,
+					))
+					assert.NotContains(t, err.Error(), checkToken)
+				})
+			}
+		}
 	}
 }
