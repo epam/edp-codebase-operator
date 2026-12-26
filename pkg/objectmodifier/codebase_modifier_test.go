@@ -240,8 +240,9 @@ func TestCodebaseModifier_Apply(t *testing.T) {
 	tests := []struct {
 		name     string
 		codebase *codebaseApi.Codebase
-		objects  []runtime.Object
+		notFound bool
 		want     bool
+		wantURL  string
 		wantErr  assert.ErrorAssertionFunc
 	}{
 		{
@@ -258,15 +259,8 @@ func TestCodebaseModifier_Apply(t *testing.T) {
 					Strategy: util.CloneStrategy,
 				},
 			},
-			objects: []runtime.Object{
-				&codebaseApi.Codebase{
-					ObjectMeta: metaV1.ObjectMeta{
-						Name:      "test",
-						Namespace: "test",
-					},
-				},
-			},
 			want:    true,
+			wantURL: "https://github/com/test/test.git",
 			wantErr: assert.NoError,
 		},
 		{
@@ -283,19 +277,81 @@ func TestCodebaseModifier_Apply(t *testing.T) {
 					Strategy: util.CloneStrategy,
 				},
 			},
-			objects: []runtime.Object{
-				&codebaseApi.Codebase{
-					ObjectMeta: metaV1.ObjectMeta{
-						Name:      "test",
-						Namespace: "test",
+			want:    false,
+			wantURL: "https://github/com/test/test.git",
+			wantErr: assert.NoError,
+		},
+		{
+			name: "should add .git",
+			codebase: &codebaseApi.Codebase{
+				ObjectMeta: metaV1.ObjectMeta{
+					Name:      "test",
+					Namespace: "test",
+				},
+				Spec: codebaseApi.CodebaseSpec{
+					Repository: &codebaseApi.Repository{
+						Url: "https://git.example.com/o/a",
 					},
+					Strategy: util.CloneStrategy,
+				},
+			},
+			want:    true,
+			wantURL: "https://git.example.com/o/a.git",
+			wantErr: assert.NoError,
+		},
+		{
+			name: "should not update a host that contains .github",
+			codebase: &codebaseApi.Codebase{
+				ObjectMeta: metaV1.ObjectMeta{
+					Name:      "test",
+					Namespace: "test",
+				},
+				Spec: codebaseApi.CodebaseSpec{
+					Repository: &codebaseApi.Repository{
+						Url: "https://www.github.com/o/a.git",
+					},
+					Strategy: util.CloneStrategy,
+				},
+			},
+			want:    false,
+			wantURL: "https://www.github.com/o/a.git",
+			wantErr: assert.NoError,
+		},
+		{
+			name: "should not update a host that contains .gitlab",
+			codebase: &codebaseApi.Codebase{
+				ObjectMeta: metaV1.ObjectMeta{
+					Name:      "test",
+					Namespace: "test",
+				},
+				Spec: codebaseApi.CodebaseSpec{
+					Repository: &codebaseApi.Repository{
+						Url: "https://code.gitlab.example.com/o/a.git",
+					},
+					Strategy: util.CloneStrategy,
+				},
+			},
+			want:    false,
+			wantURL: "https://code.gitlab.example.com/o/a.git",
+			wantErr: assert.NoError,
+		},
+		{
+			name: "should not update without repository",
+			codebase: &codebaseApi.Codebase{
+				ObjectMeta: metaV1.ObjectMeta{
+					Name:      "test",
+					Namespace: "test",
+				},
+				Spec: codebaseApi.CodebaseSpec{
+					Strategy: util.CloneStrategy,
 				},
 			},
 			want:    false,
 			wantErr: assert.NoError,
 		},
 		{
-			name: "fail because codebase not found",
+			name:     "fail because codebase not found",
+			notFound: true,
 			codebase: &codebaseApi.Codebase{
 				ObjectMeta: metaV1.ObjectMeta{
 					Name:      "test",
@@ -323,12 +379,27 @@ func TestCodebaseModifier_Apply(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			fakeClient := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(tt.objects...).Build()
+			builder := fake.NewClientBuilder().WithScheme(scheme)
+			if !tt.notFound {
+				builder = builder.WithRuntimeObjects(tt.codebase.DeepCopy())
+			}
+
+			fakeClient := builder.Build()
 			m := NewCodebaseModifier(fakeClient)
 
 			got, err := m.Apply(context.Background(), tt.codebase)
 			tt.wantErr(t, err)
 			assert.Equal(t, tt.want, got)
+
+			if err != nil {
+				return
+			}
+
+			assert.Equal(t, tt.wantURL, util.CloneSourceURL(tt.codebase))
+
+			again, err := m.Apply(context.Background(), tt.codebase)
+			require.NoError(t, err)
+			assert.False(t, again)
 		})
 	}
 }

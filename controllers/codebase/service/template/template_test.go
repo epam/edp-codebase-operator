@@ -2,8 +2,10 @@ package template
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -131,6 +133,100 @@ func TestPrepareTemplates_ShouldFailOnGetProjectUrl(t *testing.T) {
 	assert.Contains(t, err.Error(), "failed to get project url")
 }
 
+func TestPrepareTemplates_CloneSourceURL(t *testing.T) {
+	const sourceURL = "https://git.example.com/outside/app.git"
+
+	tests := []struct {
+		name             string
+		deploymentScript string
+		lang             string
+		repository       *codebaseApi.Repository
+		wantURLIn        []string
+		wantErr          string
+	}{
+		{
+			name:             "helm chart, token",
+			deploymentScript: util.HelmChartDeploymentScriptType,
+			lang:             "go",
+			repository: &codebaseApi.Repository{
+				Url: "https://clone-user:s3cret@git.example.com/outside/app.git",
+			},
+			wantURLIn: []string{"deploy-templates/Chart.yaml", "deploy-templates/README.md"},
+		},
+		{
+			name:             "rpm package, password with a slash",
+			deploymentScript: util.RpmPackageDeploymentScriptType,
+			lang:             "java",
+			repository: &codebaseApi.Repository{
+				Url: "https://clone-user:pa/s3cret@git.example.com/outside/app.git",
+			},
+			wantURLIn: []string{fakeName + ".spec"},
+		},
+		{
+			name:             "no repository",
+			deploymentScript: util.HelmChartDeploymentScriptType,
+			lang:             "go",
+			wantErr:          "spec.repository is not set",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv(util.AssetsDirEnv, "../../../../build")
+
+			c := &codebaseApi.Codebase{
+				ObjectMeta: metaV1.ObjectMeta{Name: fakeName, Namespace: fakeNamespace},
+				Spec: codebaseApi.CodebaseSpec{
+					Type:             util.Application,
+					Strategy:         codebaseApi.Clone,
+					Repository:       tt.repository,
+					DeploymentScript: tt.deploymentScript,
+					Lang:             tt.lang,
+				},
+			}
+
+			scheme := runtime.NewScheme()
+			require.NoError(t, coreV1.AddToScheme(scheme))
+
+			fakeCl := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(&coreV1.ConfigMap{
+				ObjectMeta: metaV1.ObjectMeta{Name: platform.KrciConfigMap, Namespace: fakeNamespace},
+			}).Build()
+
+			wd := t.TempDir()
+			err := PrepareTemplates(context.Background(), fakeCl, c, wd)
+
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				return
+			}
+
+			require.NoError(t, err)
+
+			require.NoError(t, filepath.WalkDir(wd, func(file string, d fs.DirEntry, err error) error {
+				if err != nil || d.IsDir() {
+					return err
+				}
+
+				content, err := os.ReadFile(file)
+				if err != nil {
+					return err
+				}
+
+				assert.NotContains(t, string(content), "clone-user", file)
+				assert.NotContains(t, string(content), "s3cret", file)
+
+				return nil
+			}))
+
+			for _, file := range tt.wantURLIn {
+				content, err := os.ReadFile(filepath.Join(wd, file))
+				require.NoError(t, err)
+				assert.Contains(t, string(content), sourceURL, file)
+			}
+		})
+	}
+}
+
 func TestGetProjectUrl_ShouldPass(t *testing.T) {
 	c := &codebaseApi.Codebase{
 		Spec: codebaseApi.CodebaseSpec{
@@ -200,4 +296,50 @@ func TestGetProjectUrl_ShouldFailWithUnsupportedStrategy(t *testing.T) {
 	assert.Empty(t, url)
 
 	assert.Contains(t, err.Error(), "failed to get project url, caused by the unsupported strategy")
+}
+
+func TestGetProjectUrl_CloneSourceURLWithAtSign(t *testing.T) {
+	tests := []struct {
+		name string
+		url  string
+		want string
+	}{
+		{
+			name: "at sign in the path",
+			url:  "https://git.example.com/outside/app@v2.git",
+			want: "https://git.example.com/outside/app@v2.git",
+		},
+		{
+			name: "at sign in the query",
+			url:  "https://git.example.com/outside/app.git?owner=a@example.com",
+			want: "https://git.example.com/outside/app.git?owner=a@example.com",
+		},
+		{
+			name: "token with a slash",
+			url:  "https://fake/s3cret@git.example.com/outside/app.git",
+			want: "https://git.example.com/outside/app.git",
+		},
+		{
+			name: "password that starts with a slash",
+			url:  "https://clone-user:/s3cret@git.example.com/outside/app.git",
+			want: "https://git.example.com/outside/app.git",
+		},
+		{
+			name: "password with digits before a slash",
+			url:  "https://clone-user:12/s3cret@git.example.com/outside/app.git",
+			want: "https://git.example.com/outside/app.git",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := getProjectUrl(nil, &codebaseApi.CodebaseSpec{
+				Strategy:   codebaseApi.Clone,
+				Repository: &codebaseApi.Repository{Url: tt.url},
+			}, fakeNamespace)
+
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
 }

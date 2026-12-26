@@ -768,14 +768,14 @@ func (h *PutProject) notEmptyProjectProvisioning(
 
 	log.Info("Start initial provisioning for non-empty project")
 
-	repoUrl, err := util.GetRepoUrlForClone(codebase)
-	if err != nil {
-		return fmt.Errorf("failed to build repo url: %w", err)
-	}
-
 	source, err := h.sourceGit(ctx, codebase)
 	if err != nil {
 		return err
+	}
+
+	repoUrl, err := util.GetRepoUrlForClone(codebase)
+	if err != nil {
+		return fmt.Errorf("failed to build repo url: %w", err)
 	}
 
 	if err = h.tryToCloneRepo(ctx, source, repoUrl, repoContext); err != nil {
