@@ -8,6 +8,7 @@ import (
 	"github.com/go-resty/resty/v2"
 
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
+	"github.com/epam/edp-codebase-operator/v2/pkg/redirect"
 	"github.com/epam/edp-codebase-operator/v2/pkg/util"
 )
 
@@ -111,6 +112,15 @@ func NewProvider(gitServer *codebaseApi.GitServer, restyClient *resty.Client, to
 // NewGitProjectProvider creates a new Git project provider based on gitServer.
 func NewGitProjectProvider(gitServer *codebaseApi.GitServer, token string) (GitProjectProvider, error) {
 	return NewProvider(gitServer, resty.New(), token)
+}
+
+// guardRedirects has no effect on a client with the guard: PutWebHook makes two providers from one client.
+func guardRedirects(restyClient *resty.Client) {
+	transport := restyClient.GetClient().Transport
+
+	if _, guarded := transport.(*redirect.Guard); !guarded {
+		restyClient.SetTransport(&redirect.Guard{Base: transport})
+	}
 }
 
 func GetGitProviderAPIURL(gitServer *codebaseApi.GitServer) string {

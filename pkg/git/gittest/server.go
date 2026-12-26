@@ -13,9 +13,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/go-git/go-git/v5/plumbing/transport/client"
-	githttp "github.com/go-git/go-git/v5/plumbing/transport/http"
 )
 
 type Request struct {
@@ -40,7 +37,7 @@ type Server struct {
 // authorize returns false to answer a request with 401. Nil: all requests pass.
 // pushed runs after each answered pack upload. Nil: not called.
 //
-// The git binary and go-git trust the server certificate until the end of the test.
+// The git binary and http.DefaultTransport trust the server certificate until the end of the test.
 // The caller must not be a parallel test.
 func NewServer(t *testing.T, authorize func(Request) bool, pushed func()) *Server {
 	t.Helper()
@@ -98,8 +95,10 @@ func NewServer(t *testing.T, authorize func(Request) bool, pushed func()) *Serve
 	t.Setenv("SSL_CERT_FILE", caFile)
 	t.Setenv("SSL_CERT_DIR", t.TempDir())
 
-	client.InstallProtocol("https", githttp.NewClient(srv.Client()))
-	t.Cleanup(func() { client.InstallProtocol("https", githttp.DefaultClient) })
+	defaultTransport := http.DefaultTransport
+	http.DefaultTransport = srv.Client().Transport
+
+	t.Cleanup(func() { http.DefaultTransport = defaultTransport })
 
 	return s
 }

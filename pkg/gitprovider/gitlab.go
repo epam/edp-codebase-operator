@@ -31,6 +31,7 @@ const (
 
 // NewGitLabClient creates a new GitLab client.
 func NewGitLabClient(restyClient *resty.Client) *GitLabClient {
+	guardRedirects(restyClient)
 	restyClient.SetRetryCount(retryCount)
 	restyClient.AddRetryCondition(
 		func(response *resty.Response, err error) bool {
