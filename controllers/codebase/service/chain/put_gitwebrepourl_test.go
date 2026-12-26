@@ -114,6 +114,30 @@ func TestPutGitWebRepoUrl_ServeRequest(t *testing.T) {
 	}
 }
 
+func TestPutGitWebRepoUrl_ServeRequest_RefusedGitHostNotInStatus(t *testing.T) {
+	t.Parallel()
+
+	gitServer := secretRefGitLabServer()
+	gitServer.Spec.GitHost = "http://bot:s3cret@gitlab.example.com"
+
+	codebase := &codebaseApi.Codebase{
+		ObjectMeta: metaV1.ObjectMeta{Name: "test-app", Namespace: modeTestNamespace},
+		Spec:       codebaseApi.CodebaseSpec{GitServer: gitServer.Name, GitUrlPath: "/group/test-app"},
+	}
+
+	k8sClient := fake.NewClientBuilder().
+		WithScheme(modeTestScheme(t)).
+		WithObjects(codebase, gitServer).
+		WithStatusSubresource(codebase).
+		Build()
+
+	const wantErr = "GitServer gitlab: spec.gitHost must be a host name, without a scheme, a path or credentials"
+
+	require.EqualError(t, NewPutGitWebRepoUrl(k8sClient).ServeRequest(context.Background(), codebase), wantErr)
+	assert.Equal(t, wantErr, codebase.Status.DetailedMessage)
+	assert.Empty(t, codebase.Status.GitWebUrl)
+}
+
 func TestPutGitWebRepoUrl_getGitWebURL(t *testing.T) {
 	t.Parallel()
 

@@ -33,6 +33,9 @@ type GitServerSecretRef struct {
 
 // GitServerSpec defines the desired state of GitServer.
 type GitServerSpec struct {
+	// GitHost is the host name of the Git server, without a scheme, a path or credentials. Example: git.example.com.
+	// With gitProvider bitbucket it must be bitbucket.org.
+	// If the value breaks a rule, the GitServer status has an error and the operator does not connect to the Git server.
 	GitHost string `json:"gitHost"`
 
 	// GitUser is a user name for git server.

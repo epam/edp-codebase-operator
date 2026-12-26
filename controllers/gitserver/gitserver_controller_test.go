@@ -707,10 +707,15 @@ func newGitServerClient(t *testing.T, gs *codebaseApi.GitServer, objects ...clie
 }
 
 func secretRefGitServer(provider string) *codebaseApi.GitServer {
+	gitHost := "git.example.com"
+	if provider == codebaseApi.GitProviderBitbucket {
+		gitHost = "bitbucket.org"
+	}
+
 	return &codebaseApi.GitServer{
 		ObjectMeta: metaV1.ObjectMeta{Name: "git-server", Namespace: "namespace"},
 		Spec: codebaseApi.GitServerSpec{
-			GitHost:     "git.example.com",
+			GitHost:     gitHost,
 			GitProvider: provider,
 			HttpsPort:   443,
 			SecretRef:   &codebaseApi.GitServerSecretRef{Name: "git-secret"},

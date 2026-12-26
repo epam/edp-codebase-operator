@@ -498,6 +498,7 @@ func TestPutBranchInGit_GitServerMode(t *testing.T) {
 		spec       codebaseApi.GitServerSpec
 		wantURL    string
 		wantConfig gitproviderv2.Config
+		wantErr    string
 	}{
 		{
 			name: "secretRef: HTTPS with the secret username and token, id_rsa ignored",
@@ -541,6 +542,16 @@ func TestPutBranchInGit_GitServerMode(t *testing.T) {
 				SSHKey:  "ssh-key",
 				SSHUser: "git",
 			},
+		},
+		{
+			name: "refused gitHost: no Git operation",
+			spec: codebaseApi.GitServerSpec{
+				GitProvider: codebaseApi.GitProviderGitlab,
+				GitHost:     "http://gitlab.example.com",
+				HttpsPort:   443,
+				SecretRef:   &codebaseApi.GitServerSecretRef{Name: "secret"},
+			},
+			wantErr: "GitServer gitserver: spec.gitHost must be a host name, without a scheme, a path or credentials",
 		},
 	}
 
@@ -587,9 +598,11 @@ func TestPutBranchInGit_GitServerMode(t *testing.T) {
 				Build()
 
 			mGit := gitServerMocks.NewMockGit(t)
-			mGit.EXPECT().
-				CreateRemoteBranchViaRefUpdate(testifymock.Anything, tt.wantURL, "feature", "main").
-				Return(nil)
+			if tt.wantErr == "" {
+				mGit.EXPECT().
+					CreateRemoteBranchViaRefUpdate(testifymock.Anything, tt.wantURL, "feature", "main").
+					Return(nil)
+			}
 
 			var configs []gitproviderv2.Config
 
@@ -601,6 +614,15 @@ func TestPutBranchInGit_GitServerMode(t *testing.T) {
 					return mGit
 				},
 			}.ServeRequest(ctrl.LoggerInto(context.Background(), logr.Discard()), cb)
+
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				assert.Equal(t, tt.wantErr, cb.Status.DetailedMessage)
+				assert.Equal(t, util.StatusFailed, cb.Status.Status)
+				assert.Empty(t, configs)
+
+				return
+			}
 
 			require.NoError(t, err)
 			assert.Equal(t, []gitproviderv2.Config{tt.wantConfig}, configs)

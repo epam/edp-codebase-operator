@@ -22,7 +22,7 @@ import (
 )
 
 func TestPutProject_ServeRequest_CloneSourceURL(t *testing.T) {
-	const rule = "spec.repository.url must start with http:// or https://"
+	const rule = "spec.repository.url must start with https://"
 
 	tests := []struct {
 		name    string
@@ -32,6 +32,7 @@ func TestPutProject_ServeRequest_CloneSourceURL(t *testing.T) {
 	}{
 		{name: "ssh scheme", url: "ssh://user:s3cret@git.example.com/o/a.git", refused: true},
 		{name: "ssh scheme, empty project", url: "ssh://user:s3cret@git.example.com/o/a.git", empty: true, refused: true},
+		{name: "http", url: "http://user:s3cret@git.example.com/o/a.git", refused: true},
 		{name: "no repository", refused: true},
 		{name: "https with a slash in the password", url: "https://user:pa/s3cret@git.example.com/o/a.git"},
 	}

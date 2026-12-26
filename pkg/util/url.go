@@ -83,11 +83,11 @@ func CloneSourceURL(c *codebaseApi.Codebase) string {
 
 // The error does not hold the URL: it can hold credentials.
 func CheckCloneSourceURL(c *codebaseApi.Codebase) error {
-	if c.Spec.Strategy != codebaseApi.Clone || protocolRegexp.MatchString(CloneSourceURL(c)) {
+	if c.Spec.Strategy != codebaseApi.Clone || strings.HasPrefix(CloneSourceURL(c), "https://") {
 		return nil
 	}
 
-	return errors.New("spec.repository.url must start with http:// or https://")
+	return errors.New("spec.repository.url must start with https://")
 }
 
 func BuildTemplateRepoUrl(spec *codebaseApi.CodebaseSpec) string {

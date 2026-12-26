@@ -136,21 +136,19 @@ func startSSHServer(t *testing.T) int32 {
 func TestReconcileGitServer_Reconcile_LegacyGitServerConnectsOverSSH(t *testing.T) {
 	sshPort := startSSHServer(t)
 
-	for _, provider := range []string{codebaseApi.GitProviderGitlab, codebaseApi.GitProviderBitbucket} {
-		for gitUser, wantError := range map[string]string{"git": "", "other": "unable to authenticate"} {
-			t.Run(provider+" with gitUser "+gitUser, func(t *testing.T) {
-				gs := sshKeyGitServer(provider)
-				gs.Spec.GitHost = "127.0.0.1"
-				gs.Spec.SshPort = sshPort
-				gs.Spec.GitUser = gitUser
-				secret := gitSecret(map[string]string{"token": "t", "secretString": "s", "id_rsa": testKey})
+	for gitUser, wantError := range map[string]string{"git": "", "other": "unable to authenticate"} {
+		t.Run("gitUser "+gitUser, func(t *testing.T) {
+			gs := sshKeyGitServer(codebaseApi.GitProviderGitlab)
+			gs.Spec.GitHost = "127.0.0.1"
+			gs.Spec.SshPort = sshPort
+			gs.Spec.GitUser = gitUser
+			secret := gitSecret(map[string]string{"token": "t", "secretString": "s", "id_rsa": testKey})
 
-				got := reconcileGitServer(t, newGitServerClient(t, gs, secret), gs)
+			got := reconcileGitServer(t, newGitServerClient(t, gs, secret), gs)
 
-				assert.Equal(t, wantError == "", got.Status.Connected)
-				assert.Equal(t, wantError == "", got.Status.IsSuccess())
-				assert.Contains(t, got.Status.Error, wantError)
-			})
-		}
+			assert.Equal(t, wantError == "", got.Status.Connected)
+			assert.Equal(t, wantError == "", got.Status.IsSuccess())
+			assert.Contains(t, got.Status.Error, wantError)
+		})
 	}
 }

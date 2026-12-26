@@ -55,6 +55,10 @@ spec:
             description: GitServerSpec defines the desired state of GitServer.
             properties:
               gitHost:
+                description: |-
+                  GitHost is the host name of the Git server, without a scheme, a path or credentials. Example: git.example.com.
+                  With gitProvider bitbucket it must be bitbucket.org.
+                  If the value breaks a rule, the GitServer status has an error and the operator does not connect to the Git server.
                 type: string
               gitProvider:
                 default: github

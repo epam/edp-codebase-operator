@@ -1122,7 +1122,7 @@ More info: https://kubernetes.io/docs/concepts/overview/working-with-objects/nam
         <td><b>url</b></td>
         <td>string</td>
         <td>
-          <br/>
+          Url is the clone source URL. With strategy clone it must start with https://.<br/>
         </td>
         <td>true</td>
       </tr></tbody>
@@ -1323,7 +1323,9 @@ GitServerSpec defines the desired state of GitServer.
         <td><b>gitHost</b></td>
         <td>string</td>
         <td>
-          <br/>
+          GitHost is the host name of the Git server, without a scheme, a path or credentials. Example: git.example.com.
+With gitProvider bitbucket it must be bitbucket.org.
+If the value breaks a rule, the GitServer status has an error and the operator does not connect to the Git server.<br/>
         </td>
         <td>true</td>
       </tr><tr>

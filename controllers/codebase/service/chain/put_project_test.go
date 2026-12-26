@@ -71,14 +71,15 @@ func TestPutProject_ServeRequest(t *testing.T) {
 			},
 		},
 		{
-			name: "skip when already pushed with ProjectPushedStatus",
+			name: "skip when already pushed with ProjectPushedStatus from an http URL",
 			codebase: &codebaseApi.Codebase{
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-app",
 					Namespace: defaultNs,
 				},
 				Spec: codebaseApi.CodebaseSpec{
-					Strategy: codebaseApi.Clone,
+					Strategy:   codebaseApi.Clone,
+					Repository: &codebaseApi.Repository{Url: "http://git.example.com/o/a.git"},
 				},
 				Status: codebaseApi.CodebaseStatus{
 					Git: util.ProjectPushedStatus,

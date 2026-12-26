@@ -3,8 +3,11 @@ package stalecheck
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
+	"github.com/go-logr/logr/funcr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -15,6 +18,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/tools/record"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -508,4 +512,32 @@ func TestChecker_GitServerMode(t *testing.T) {
 			assert.Equal(t, []gitproviderv2.Config{tt.wantConfig}, configs)
 		})
 	}
+}
+
+func TestChecker_RefusedGitHostNotPrinted(t *testing.T) {
+	codebase := newCodebase()
+	gitServer, secret := newGitServerWithSecret()
+	gitServer.Spec.GitHost = "http://bot:s3cret@gitlab.example.com"
+
+	k8sClient := fake.NewClientBuilder().
+		WithScheme(newScheme(t)).
+		WithObjects(
+			codebase,
+			gitServer,
+			secret,
+			newBranch("app-feature", "feature", codebaseApi.CodebaseBranchGitStatusBranchCreated),
+		).
+		WithStatusSubresource(&codebaseApi.CodebaseBranch{}).
+		Build()
+
+	var logs strings.Builder
+
+	logger := funcr.New(func(prefix, args string) { fmt.Fprintln(&logs, prefix, args) }, funcr.Options{})
+
+	newChecker(t, k8sClient, gitmocks.NewMockGit(t), record.NewFakeRecorder(10)).
+		sweep(ctrl.LoggerInto(context.Background(), logger))
+
+	assert.Contains(t, logs.String(), "spec.gitHost must be a host name")
+	assert.NotContains(t, logs.String(), "s3cret")
+	assert.Empty(t, getBranch(t, k8sClient, "app-feature").Status.Conditions)
 }

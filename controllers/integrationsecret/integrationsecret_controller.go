@@ -125,7 +125,7 @@ func (r *ReconcileIntegrationSecret) updateConnectionAnnotation(
 	log := ctrl.LoggerFrom(ctx)
 
 	if secret.GetAnnotations()[integrationSecretConnectionAnnotation] != strconv.FormatBool(reachable) ||
-		secret.GetAnnotations()[integrationSecretConnectionAnnotation] != errMess {
+		secret.GetAnnotations()[integrationSecretErrorAnnotation] != errMess {
 		log.Info("Updating Secret connection status")
 
 		if secret.GetAnnotations() == nil {

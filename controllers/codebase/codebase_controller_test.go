@@ -179,7 +179,7 @@ func TestReconcileCodebase_Reconcile_CloneWithoutRepository(t *testing.T) {
 	persisted := &codebaseApi.Codebase{}
 	require.NoError(t, k8sClient.Get(context.Background(), request.NamespacedName, persisted))
 	require.Equal(t, util.StatusFailed, persisted.Status.Status)
-	require.Contains(t, persisted.Status.DetailedMessage, "spec.repository.url must start with http:// or https://")
+	require.Contains(t, persisted.Status.DetailedMessage, "spec.repository.url must start with https://")
 }
 
 func TestReconcileCodebase_initLabels(t *testing.T) {
