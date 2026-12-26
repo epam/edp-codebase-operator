@@ -29,6 +29,7 @@ const (
 
 // NewGitHubClient creates a new GitHub client.
 func NewGitHubClient(restyClient *resty.Client) *GitHubClient {
+	guardRedirects(restyClient)
 	restyClient.SetRetryCount(retryCount)
 	restyClient.AddRetryCondition(
 		func(response *resty.Response, err error) bool {

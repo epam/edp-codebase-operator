@@ -12,6 +12,7 @@ import (
 	"k8s.io/utils/ptr"
 
 	"github.com/epam/edp-codebase-operator/v2/pkg/gitprovider/bitbucket/generated"
+	"github.com/epam/edp-codebase-operator/v2/pkg/redirect"
 )
 
 type BitbucketClient struct {
@@ -43,6 +44,7 @@ func NewBitbucketClient(token string, opts ...BitbucketClientOptsSetter) (*Bitbu
 
 	c, err := generated.NewClientWithResponses(
 		defaults.Url,
+		generated.WithHTTPClient(&http.Client{Transport: &redirect.Guard{}}),
 		generated.WithRequestEditorFn(tokenProvider.Intercept),
 	)
 	if err != nil {
