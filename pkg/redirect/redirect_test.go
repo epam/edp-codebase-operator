@@ -11,6 +11,8 @@ import (
 	"github.com/epam/edp-codebase-operator/v2/pkg/testutils"
 )
 
+const movedPath = "/moved"
+
 func TestGuard(t *testing.T) {
 	t.Parallel()
 
@@ -25,7 +27,7 @@ func TestGuard(t *testing.T) {
 		wantError string
 	}{
 		"relative address": {
-			location: "/moved",
+			location: movedPath,
 			wantHost: "git.example.com",
 		},
 		"default port and user-info": {
@@ -60,7 +62,7 @@ func TestGuard(t *testing.T) {
 
 			guard := &Guard{
 				Base: testutils.NewHTTPSTransport(t, func(w http.ResponseWriter, r *http.Request) {
-					if !strings.HasPrefix(r.URL.Path, "/moved") {
+					if !strings.HasPrefix(r.URL.Path, movedPath) {
 						w.Header().Set("Location", tt.location)
 						w.WriteHeader(http.StatusPermanentRedirect)
 					}
@@ -84,16 +86,89 @@ func TestGuard(t *testing.T) {
 	}
 }
 
-func TestGuard_RedirectWithoutAddress(t *testing.T) {
+func TestGuard_StatusAndMethod(t *testing.T) {
 	t.Parallel()
 
-	guard := &Guard{Base: testutils.NewHTTPSTransport(t, func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusFound)
-	})}
+	const refused = "refused the redirect from https://git.example.com: status "
 
-	resp, err := (&http.Client{Transport: guard}).Get("https://git.example.com")
+	tests := map[string]struct {
+		method     string
+		status     int
+		location   string
+		wantMethod string
+		wantStatus int
+		wantError  string
+	}{
+		"read without an address": {
+			method:     http.MethodGet,
+			status:     http.StatusFound,
+			wantMethod: http.MethodGet,
+			wantStatus: http.StatusFound,
+		},
+		"HEAD": {
+			method:     http.MethodHead,
+			status:     http.StatusSeeOther,
+			location:   movedPath,
+			wantMethod: http.MethodHead,
+			wantStatus: http.StatusOK,
+		},
+		"write with a 308": {
+			method:     http.MethodPost,
+			status:     http.StatusPermanentRedirect,
+			location:   movedPath,
+			wantMethod: http.MethodPost,
+			wantStatus: http.StatusOK,
+		},
+		"write with a 301": {
+			method:    http.MethodPut,
+			status:    http.StatusMovedPermanently,
+			location:  movedPath,
+			wantError: refused + "301 changes the PUT request to a GET",
+		},
+		"write with a 302 without an address": {
+			method:    http.MethodPost,
+			status:    http.StatusFound,
+			wantError: refused + "302 changes the POST request to a GET",
+		},
+		"write with a 303": {
+			method:    http.MethodDelete,
+			status:    http.StatusSeeOther,
+			location:  movedPath,
+			wantError: refused + "303 changes the DELETE request to a GET",
+		},
+	}
 
-	require.NoError(t, err)
-	require.NoError(t, resp.Body.Close())
-	assert.Equal(t, http.StatusFound, resp.StatusCode)
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			guard := &Guard{Base: testutils.NewHTTPSTransport(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == movedPath {
+					return
+				}
+
+				if tt.location != "" {
+					w.Header().Set("Location", tt.location)
+				}
+
+				w.WriteHeader(tt.status)
+			})}
+
+			req, err := http.NewRequest(tt.method, "https://git.example.com", http.NoBody)
+			require.NoError(t, err)
+
+			resp, err := (&http.Client{Transport: guard}).Do(req)
+
+			if tt.wantError != "" {
+				require.ErrorContains(t, err, tt.wantError)
+
+				return
+			}
+
+			require.NoError(t, err)
+			require.NoError(t, resp.Body.Close())
+			assert.Equal(t, tt.wantStatus, resp.StatusCode)
+			assert.Equal(t, tt.wantMethod, resp.Request.Method)
+		})
+	}
 }
