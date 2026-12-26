@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -92,8 +93,12 @@ func getProjectUrl(c client.Client, s *codebaseApi.CodebaseSpec, n string) (stri
 		return p, nil
 
 	case "clone":
-		p := s.Repository.Url
-		return p, nil
+		if s.Repository == nil {
+			return "", errors.New("spec.repository is not set")
+		}
+
+		// The templates are committed to the new repository: no credentials in them.
+		return removeUserInfo(s.Repository.Url), nil
 
 	case "import":
 		gs, err := util.GetGitServer(c, s.GitServer, n)
@@ -106,6 +111,17 @@ func getProjectUrl(c client.Client, s *codebaseApi.CodebaseSpec, n string) (stri
 	default:
 		return "", errors.New("failed to get project url, caused by the unsupported strategy")
 	}
+}
+
+// util.RedactURL cuts at the last "@", also one in the path or query. git ends the host at the first "/":
+// with a dotted host and no port before it, that "@" is not part of the user-info.
+func removeUserInfo(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err == nil && u.User == nil && strings.Contains(u.Host, ".") && !strings.Contains(u.Host, ":") {
+		return rawURL
+	}
+
+	return util.RedactURL(rawURL)
 }
 
 // Copy sonar configurations for JavaScript, Python, Go

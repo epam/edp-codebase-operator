@@ -332,3 +332,125 @@ func TestSSHHost(t *testing.T) {
 		})
 	}
 }
+
+func TestRedactURL(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name         string
+		url          string
+		wantUserInfo string
+		want         string
+	}{
+		{
+			name: "no user-info",
+			url:  "https://git.example.com/o/a.git",
+			want: "https://git.example.com/o/a.git",
+		},
+		{
+			name:         "user name and token",
+			url:          "https://user:s3cret@git.example.com/o/a.git",
+			wantUserInfo: "user:s3cret@",
+			want:         "https://git.example.com/o/a.git",
+		},
+		{
+			name:         "slash, space and at sign in the password",
+			url:          "http://user:p@/s 3@git.example.com:8443/o/a.git",
+			wantUserInfo: "user:p@/s 3@",
+			want:         "http://git.example.com:8443/o/a.git",
+		},
+		{
+			name: "no scheme",
+			url:  "user@git.example.com:o/a.git",
+			want: "user@git.example.com:o/a.git",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, tt.wantUserInfo, URLUserInfo(tt.url))
+			assert.Equal(t, tt.want, RedactURL(tt.url))
+		})
+	}
+}
+
+func TestCheckCloneSourceURL(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		strategy   codebaseApi.Strategy
+		repository *codebaseApi.Repository
+		wantURL    string
+		wantErr    require.ErrorAssertionFunc
+	}{
+		{
+			name:       "https",
+			strategy:   codebaseApi.Clone,
+			repository: &codebaseApi.Repository{Url: "https://git.example.com/o/a.git"},
+			wantURL:    "https://git.example.com/o/a.git",
+			wantErr:    require.NoError,
+		},
+		{
+			name:       "ssh",
+			strategy:   codebaseApi.Clone,
+			repository: &codebaseApi.Repository{Url: "ssh://git.example.com/o/a.git"},
+			wantURL:    "ssh://git.example.com/o/a.git",
+			wantErr:    require.Error,
+		},
+		{
+			name:     "clone without repository",
+			strategy: codebaseApi.Clone,
+			wantErr:  require.Error,
+		},
+		{
+			name:     "create without repository",
+			strategy: codebaseApi.Create,
+			wantErr:  require.NoError,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			codebase := &codebaseApi.Codebase{
+				Spec: codebaseApi.CodebaseSpec{Strategy: tt.strategy, Repository: tt.repository},
+			}
+
+			assert.Equal(t, tt.wantURL, CloneSourceURL(codebase))
+			tt.wantErr(t, CheckCloneSourceURL(codebase))
+		})
+	}
+}
+
+func TestAddGitToURL(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		url  string
+		want string
+	}{
+		{
+			name: "should add .git",
+			url:  "some/git/path",
+			want: "some/git/path.git",
+		},
+		{
+			name: "should not add a second .git",
+			url:  "some/git/path.git",
+			want: "some/git/path.git",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, tt.want, AddGitToURL(tt.url))
+		})
+	}
+}

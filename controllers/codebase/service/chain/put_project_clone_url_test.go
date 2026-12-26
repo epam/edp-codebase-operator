@@ -32,6 +32,7 @@ func TestPutProject_ServeRequest_CloneSourceURL(t *testing.T) {
 	}{
 		{name: "ssh scheme", url: "ssh://user:s3cret@git.example.com/o/a.git", refused: true},
 		{name: "ssh scheme, empty project", url: "ssh://user:s3cret@git.example.com/o/a.git", empty: true, refused: true},
+		{name: "no repository", refused: true},
 		{name: "https with a slash in the password", url: "https://user:pa/s3cret@git.example.com/o/a.git"},
 	}
 
@@ -43,13 +44,16 @@ func TestPutProject_ServeRequest_CloneSourceURL(t *testing.T) {
 				ObjectMeta: metav1.ObjectMeta{Name: "test-app", Namespace: "default"},
 				Spec: codebaseApi.CodebaseSpec{
 					Strategy:      codebaseApi.Clone,
-					Repository:    &codebaseApi.Repository{Url: tt.url},
 					EmptyProject:  tt.empty,
 					GitServer:     "gitlab",
 					GitUrlPath:    "/owner/app",
 					DefaultBranch: "main",
 				},
 			}
+			if tt.url != "" {
+				codebase.Spec.Repository = &codebaseApi.Repository{Url: tt.url}
+			}
+
 			k8sClient := fake.NewClientBuilder().
 				WithScheme(modeTestScheme(t)).
 				WithObjects(codebase, &codebaseApi.GitServer{

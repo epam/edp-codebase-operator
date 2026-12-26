@@ -21,6 +21,7 @@ import (
 	cHand "github.com/epam/edp-codebase-operator/v2/controllers/codebase/service/chain/handler"
 	handlermocks "github.com/epam/edp-codebase-operator/v2/controllers/codebase/service/chain/handler/mocks"
 	"github.com/epam/edp-codebase-operator/v2/pkg/objectmodifier"
+	"github.com/epam/edp-codebase-operator/v2/pkg/util"
 	"github.com/epam/edp-codebase-operator/v2/pkg/util/gitpathlabel"
 )
 
@@ -138,6 +139,47 @@ func TestReconcileCodebase_Reconcile(t *testing.T) {
 			)
 		})
 	}
+}
+
+func TestReconcileCodebase_Reconcile_CloneWithoutRepository(t *testing.T) {
+	t.Setenv(util.WorkDirEnv, t.TempDir())
+
+	scheme := runtime.NewScheme()
+	require.NoError(t, codebaseApi.AddToScheme(scheme))
+
+	codebase := &codebaseApi.Codebase{
+		ObjectMeta: metaV1.ObjectMeta{Name: "codebase", Namespace: "default"},
+		Spec: codebaseApi.CodebaseSpec{
+			Strategy:   codebaseApi.Clone,
+			GitServer:  "gitlab",
+			GitUrlPath: "/owner/repo",
+		},
+	}
+	gitServer := &codebaseApi.GitServer{
+		ObjectMeta: metaV1.ObjectMeta{Name: "gitlab", Namespace: "default"},
+		Spec: codebaseApi.GitServerSpec{
+			GitProvider: codebaseApi.GitProviderGitlab,
+			GitHost:     "git.example.com",
+		},
+	}
+
+	k8sClient := fake.NewClientBuilder().
+		WithScheme(scheme).
+		WithObjects(codebase, gitServer).
+		WithStatusSubresource(codebase).
+		Build()
+
+	r := NewReconcileCodebase(k8sClient, scheme, logr.Discard())
+	request := reconcile.Request{NamespacedName: client.ObjectKeyFromObject(codebase)}
+
+	got, err := r.Reconcile(ctrl.LoggerInto(context.Background(), logr.Discard()), request)
+	require.NoError(t, err)
+	require.Equal(t, reconcile.Result{RequeueAfter: 10 * time.Second}, got)
+
+	persisted := &codebaseApi.Codebase{}
+	require.NoError(t, k8sClient.Get(context.Background(), request.NamespacedName, persisted))
+	require.Equal(t, util.StatusFailed, persisted.Status.Status)
+	require.Contains(t, persisted.Status.DetailedMessage, "spec.repository.url must start with http:// or https://")
 }
 
 func TestReconcileCodebase_initLabels(t *testing.T) {

@@ -64,26 +64,24 @@ func trimCodebaseGitSuffix(codebase *codebaseApi.Codebase) bool {
 	return true
 }
 
-// addCodebaseGitSuffix adds trailing ".git" suffix to the end of the git repository url path, if it doesn't exist.
-// Returns true if suffix is added.
+// addCodebaseGitSuffix makes the clone source url end with one ".git".
+// Returns true if the url is changed.
 func addCodebaseGitSuffix(codebase *codebaseApi.Codebase) bool {
 	if codebase.Spec.Strategy != util.CloneStrategy {
 		return false
 	}
 
-	if codebase.Spec.Repository.Url == "" {
+	url := util.CloneSourceURL(codebase)
+	if url == "" {
 		return false
 	}
 
-	if strings.HasSuffix(codebase.Spec.Repository.Url, util.CrSuffixGit) {
-		if strings.Count(codebase.Spec.Repository.Url, util.CrSuffixGit) == 1 {
-			return false
-		}
-
-		codebase.Spec.Repository.Url = util.TrimGitFromURL(codebase.Spec.Repository.Url)
+	corrected := util.AddGitToURL(util.TrimGitFromURL(url))
+	if corrected == url {
+		return false
 	}
 
-	codebase.Spec.Repository.Url = util.AddGitToURL(codebase.Spec.Repository.Url)
+	codebase.Spec.Repository.Url = corrected
 
 	return true
 }
