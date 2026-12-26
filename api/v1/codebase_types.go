@@ -45,6 +45,7 @@ type Versioning struct {
 }
 
 type Repository struct {
+	// Url is the clone source URL. With strategy clone it must start with https://.
 	Url string `json:"url"`
 }
 

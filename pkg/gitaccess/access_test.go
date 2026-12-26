@@ -274,6 +274,64 @@ func TestAccess_NoSecretField(t *testing.T) {
 	require.EqualError(t, access.Git().Push(context.Background(), "/work"), wantErr)
 }
 
+func TestAccess_RefusedGitHost(t *testing.T) {
+	t.Parallel()
+
+	const hostNameRule = "GitServer git-server: spec.gitHost must be a host name, without a scheme, a path or credentials"
+
+	tests := []struct {
+		name     string
+		provider string
+		gitHost  string
+		wantErr  string
+	}{
+		{name: "scheme", provider: codebaseApi.GitProviderGitlab, gitHost: "http://git.example.com", wantErr: hostNameRule},
+		{name: "path", provider: codebaseApi.GitProviderGerrit, gitHost: "git.example.com/git", wantErr: hostNameRule},
+		{name: "credentials", provider: codebaseApi.GitProviderGithub, gitHost: "u:p@git.example.com", wantErr: hostNameRule},
+		{
+			name:     "other Bitbucket host",
+			provider: codebaseApi.GitProviderBitbucket,
+			gitHost:  "ssh.bitbucket.org",
+			wantErr:  "GitServer git-server: spec.gitHost must be bitbucket.org for Bitbucket",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx := context.Background()
+			factory := &gitFactory{git: gitmocks.NewMockGit(t)}
+			secret := gitServerSecret(map[string]string{"token": "tkn", "username": "bot", "secretString": "s"})
+
+			gitServer := httpsGitServer(tt.provider, 443)
+			gitServer.Spec.GitHost = tt.gitHost
+
+			access := gitaccess.NewResolver(newClient(t, secret), factory.new).Resolve(gitServer)
+
+			creds, err := access.Credentials(ctx)
+			require.EqualError(t, err, tt.wantErr)
+			assert.Empty(t, creds)
+
+			https, err := access.HTTPS(ctx)
+			require.EqualError(t, err, tt.wantErr)
+			assert.Empty(t, https)
+
+			require.EqualError(t, access.CheckSecret(ctx), tt.wantErr)
+			require.EqualError(t, access.Git().Push(ctx, "/work"), tt.wantErr)
+			assert.Empty(t, factory.configs)
+		})
+	}
+}
+
+func TestCheckGitHost_BitbucketIgnoresCase(t *testing.T) {
+	t.Parallel()
+
+	for _, gitHost := range []string{"bitbucket.org", "Bitbucket.org"} {
+		require.NoError(t, gitaccess.CheckGitHost(legacyGitServer(codebaseApi.GitProviderBitbucket, gitHost, 22)))
+	}
+}
+
 func TestAccess_SecretRef_GitFailsWithoutCredentials(t *testing.T) {
 	t.Parallel()
 

@@ -18,6 +18,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 )
 
@@ -473,6 +474,58 @@ func TestReconcileIntegrationSecret_Reconcile(t *testing.T) {
 
 			require.Equal(t, tt.wantConAnnotation, s.GetAnnotations()[integrationSecretConnectionAnnotation])
 			require.Contains(t, s.GetAnnotations()[integrationSecretErrorAnnotation], tt.wantConErrAnnotation)
+		})
+	}
+}
+
+func TestReconcileIntegrationSecret_Reconcile_UnchangedResultSendsNoUpdate(t *testing.T) {
+	t.Parallel()
+
+	for name, status := range map[string]int{
+		"good connection":   http.StatusOK,
+		"failed connection": http.StatusInternalServerError,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(status)
+			}))
+			t.Cleanup(server.Close)
+
+			pool := x509.NewCertPool()
+			pool.AddCert(server.Certificate())
+
+			var updates int
+
+			secret := &corev1.Secret{
+				ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "integration-secret"},
+				Data:       map[string][]byte{"url": []byte(server.URL)},
+			}
+			cl := fake.NewClientBuilder().
+				WithObjects(secret).
+				WithInterceptorFuncs(interceptor.Funcs{
+					Update: func(
+						ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.UpdateOption,
+					) error {
+						updates++
+
+						return c.Update(ctx, obj, opts...)
+					},
+				}).
+				Build()
+
+			r := NewReconcileIntegrationSecret(cl)
+			r.tlsConfig = &tls.Config{RootCAs: pool}
+
+			for range 2 {
+				_, err := r.Reconcile(
+					ctrl.LoggerInto(context.Background(), logr.Discard()),
+					reconcile.Request{NamespacedName: client.ObjectKeyFromObject(secret)},
+				)
+				require.NoError(t, err)
+				assert.Equal(t, 1, updates)
+			}
 		})
 	}
 }

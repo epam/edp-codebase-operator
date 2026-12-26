@@ -402,7 +402,7 @@ func TestQuoteHostsFiles(t *testing.T) {
 }
 
 func TestDefaultAllowedProtocols(t *testing.T) {
-	assert.Equal(t, "http:https:ssh", defaultAllowedProtocols)
+	assert.Equal(t, "https:ssh", defaultAllowedProtocols)
 }
 
 func TestCLIGitProvider_buildEnv_KeylessSSHRemote(t *testing.T) {

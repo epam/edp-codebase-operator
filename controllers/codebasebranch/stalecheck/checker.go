@@ -131,6 +131,10 @@ func (c *Checker) checkCodebaseBranches(
 		return fmt.Errorf("failed to get git server %s: %w", codebase.Spec.GitServer, err)
 	}
 
+	if err := gitaccess.CheckGitHost(gitServer); err != nil {
+		return err
+	}
+
 	autoCleanup := codebase.Annotations[codebaseApi.BranchCleanupStrategyAnnotation] ==
 		codebaseApi.BranchCleanupStrategyAuto
 

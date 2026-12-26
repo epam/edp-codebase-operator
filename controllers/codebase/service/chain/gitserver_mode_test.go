@@ -2,12 +2,15 @@ package chain
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/go-logr/logr"
+	"github.com/go-logr/logr/funcr"
 	"github.com/go-resty/resty/v2"
 	"github.com/jarcoal/httpmock"
 	"github.com/stretchr/testify/assert"
@@ -229,6 +232,34 @@ func TestPutProject_ServeRequest_NameSshKeySecretEmptyToken(t *testing.T) {
 
 	err := h.ServeRequest(ctrl.LoggerInto(context.Background(), logr.Discard()), codebase)
 	require.ErrorContains(t, err, "GitServer secret gitlab-secret has no value for required keys: token")
+}
+
+func TestPrepareGitRepository_RefusedGitHostNotPrinted(t *testing.T) {
+	t.Setenv(util.WorkDirEnv, t.TempDir())
+
+	gitServer := secretRefGitLabServer()
+	gitServer.Spec.GitHost = "http://bot:s3cret@gitlab.example.com"
+
+	codebase := &codebaseApi.Codebase{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-app", Namespace: modeTestNamespace},
+		Spec:       codebaseApi.CodebaseSpec{GitServer: gitServer.Name, GitUrlPath: "/group/test-app"},
+	}
+
+	k8sClient := fake.NewClientBuilder().
+		WithScheme(modeTestScheme(t)).
+		WithObjects(gitServer, fullGitServerSecret("gitlab-secret")).
+		Build()
+
+	var logs strings.Builder
+
+	logger := funcr.New(func(prefix, args string) { fmt.Fprintln(&logs, prefix, args) }, funcr.Options{})
+
+	_, err := PrepareGitRepository(
+		ctrl.LoggerInto(context.Background(), logger), k8sClient, codebase, gitproviderv2.NewGitProviderFactory)
+
+	assert.NotContains(t, logs.String(), "s3cret")
+	require.EqualError(t, err,
+		"GitServer gitlab: spec.gitHost must be a host name, without a scheme, a path or credentials")
 }
 
 func TestPutWebHook_ServeRequest_SecretRef(t *testing.T) {

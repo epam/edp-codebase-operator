@@ -9,7 +9,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
-	"github.com/epam/edp-codebase-operator/v2/pkg/util"
+	"github.com/epam/edp-codebase-operator/v2/pkg/gitaccess"
 )
 
 const gerritQuickLinkName = "gerrit"
@@ -41,6 +41,10 @@ func (s *PutGitWebRepoUrl) ServeRequest(ctx context.Context, codebase *codebaseA
 		)
 	}
 
+	if err := gitaccess.CheckGitHost(gitServer); err != nil {
+		return s.processCodebaseError(codebase, err)
+	}
+
 	gitWebURL, err := s.getGitWebURL(ctx, gitServer, codebase)
 	if err != nil {
 		return s.processCodebaseError(codebase, err)
@@ -67,10 +71,8 @@ func (s *PutGitWebRepoUrl) getGitWebURL(
 ) (string, error) {
 	switch gitServer.Spec.GitProvider {
 	case codebaseApi.GitProviderGitlab, codebaseApi.GitProviderGithub, codebaseApi.GitProviderBitbucket:
-		urlLink := util.GetHostWithProtocol(gitServer.Spec.GitHost)
-		urlLink = strings.TrimSuffix(urlLink, "/")
 		// For GitHub and GitLab we return link to the repository in format: https://<git_host>/<git_org>/<git_repo>
-		return fmt.Sprintf("%s/%s", urlLink, codebase.Spec.GetProjectID()), nil
+		return fmt.Sprintf("https://%s/%s", gitServer.Spec.GitHost, codebase.Spec.GetProjectID()), nil
 
 	case codebaseApi.GitProviderGerrit:
 		link := &codebaseApi.QuickLink{}

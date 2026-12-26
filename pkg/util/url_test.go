@@ -401,6 +401,13 @@ func TestCheckCloneSourceURL(t *testing.T) {
 			wantErr:    require.Error,
 		},
 		{
+			name:       "http",
+			strategy:   codebaseApi.Clone,
+			repository: &codebaseApi.Repository{Url: "http://git.example.com/o/a.git"},
+			wantURL:    "http://git.example.com/o/a.git",
+			wantErr:    require.Error,
+		},
+		{
 			name:     "clone without repository",
 			strategy: codebaseApi.Clone,
 			wantErr:  require.Error,

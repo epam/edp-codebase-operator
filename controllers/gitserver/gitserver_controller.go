@@ -238,6 +238,11 @@ func (r *ReconcileGitServer) ensureSecretOwnership(ctx context.Context, gitServe
 
 func (r *ReconcileGitServer) checkGitServer(ctx context.Context, gitServer *codebaseApi.GitServer) error {
 	log := ctrl.LoggerFrom(ctx)
+
+	if err := gitaccess.CheckGitHost(gitServer); err != nil {
+		return err
+	}
+
 	log.Info("Checking GitServer", "host", gitServer.Spec.GitHost)
 
 	access := r.access(gitServer)

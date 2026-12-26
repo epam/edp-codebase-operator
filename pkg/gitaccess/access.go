@@ -35,6 +35,7 @@ func (r *Resolver) Resolve(gitServer *codebaseApi.GitServer) *Access {
 		namespace:     gitServer.Namespace,
 		gitServerName: gitServer.Name,
 		provider:      gitServer.Spec.GitProvider,
+		gitHostErr:    CheckGitHost(gitServer),
 		secretName:    secretName,
 		mode:          mode,
 	}
@@ -48,12 +49,32 @@ func (r *Resolver) Resolve(gitServer *codebaseApi.GitServer) *Access {
 	return access
 }
 
+// The error does not hold spec.gitHost: it can hold credentials.
+func CheckGitHost(gitServer *codebaseApi.GitServer) error {
+	gitHost := gitServer.Spec.GitHost
+
+	if strings.ContainsAny(gitHost, "/@") {
+		return fmt.Errorf(
+			"GitServer %s: spec.gitHost must be a host name, without a scheme, a path or credentials",
+			gitServer.Name,
+		)
+	}
+
+	if gitServer.Spec.GitProvider == codebaseApi.GitProviderBitbucket &&
+		!strings.EqualFold(gitHost, util.BitbucketCloudHost) {
+		return fmt.Errorf("GitServer %s: spec.gitHost must be %s for Bitbucket", gitServer.Name, util.BitbucketCloudHost)
+	}
+
+	return nil
+}
+
 type Access struct {
 	client        client.Reader
 	newGit        gitproviderv2.GitProviderFactory
 	namespace     string
 	gitServerName string
 	provider      string
+	gitHostErr    error
 	secretName    string
 	mode          codebaseApi.GitServerMode
 	transport     transport
@@ -184,6 +205,10 @@ func (a *Access) checkKeys(secret *corev1.Secret, keys []string) error {
 }
 
 func (a *Access) readSecret(ctx context.Context) (*corev1.Secret, error) {
+	if a.gitHostErr != nil {
+		return nil, a.gitHostErr
+	}
+
 	if a.secretName == "" {
 		return nil, fmt.Errorf("GitServer %s has no secretRef", a.gitServerName)
 	}

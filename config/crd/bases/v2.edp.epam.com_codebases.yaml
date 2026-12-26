@@ -157,6 +157,8 @@ spec:
                 nullable: true
                 properties:
                   url:
+                    description: Url is the clone source URL. With strategy clone
+                      it must start with https://.
                     type: string
                 required:
                 - url

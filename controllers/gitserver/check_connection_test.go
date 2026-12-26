@@ -65,9 +65,9 @@ func checkGitServerFor(provider string) *codebaseApi.GitServer {
 
 func reconcileWithLog(
 	t *testing.T,
+	cl client.Client,
 	gs *codebaseApi.GitServer,
 	transport *http.Transport,
-	token string,
 ) (got *codebaseApi.GitServer, result reconcile.Result, logText string) {
 	t.Helper()
 
@@ -77,9 +77,6 @@ func reconcileWithLog(
 		log.WriteString(prefix + " " + args + "\n")
 	}, funcr.Options{Verbosity: 10})
 
-	cl := newGitServerClient(t, gs, gitSecret(map[string]string{
-		"token": token, "username": "bot", "secretString": "hook-s3cr3t",
-	}))
 	r := NewReconcileGitServer(cl)
 	r.transport = transport
 
@@ -173,7 +170,12 @@ func TestReconcileGitServer_Reconcile_ConnectionCheck(t *testing.T) {
 					answerProviderCall(w, r)
 				})
 
-				got, result, logText := reconcileWithLog(t, checkGitServerFor(tt.provider), transport, checkToken)
+				gs := checkGitServerFor(tt.provider)
+				cl := newGitServerClient(t, gs, gitSecret(map[string]string{
+					"token": checkToken, "username": "bot", "secretString": "hook-s3cr3t",
+				}))
+
+				got, result, logText := reconcileWithLog(t, cl, gs, transport)
 
 				wantError := ""
 				wantRequeue := successRequeueTime

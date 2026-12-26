@@ -103,7 +103,7 @@ var baseConfig = []gitConfig{
 }
 
 // defaultAllowedProtocols is GIT_ALLOW_PROTOCOL for remote operations.
-const defaultAllowedProtocols = "http:https:ssh"
+const defaultAllowedProtocols = "https:ssh"
 
 var allowedProtocols = defaultAllowedProtocols
 
@@ -120,6 +120,8 @@ var _ Git = (*CLIGitProvider)(nil)
 // git binary: go-git would hold that data in the operator process.
 type CLIGitProvider struct {
 	*GitProvider
+
+	remoteUserInfo string
 }
 
 // NewCLIGitProvider creates a CLIGitProvider with the given configuration.
@@ -496,7 +498,8 @@ func (p *CLIGitProvider) runRemote(ctx context.Context, remoteURL string, args .
 	}
 	defer cleanup()
 
-	_, err = p.exec(ctx, env, args...)
+	remote := &CLIGitProvider{GitProvider: p.GitProvider, remoteUserInfo: util.URLUserInfo(remoteURL)}
+	_, err = remote.exec(ctx, env, args...)
 
 	return err
 }
@@ -594,7 +597,7 @@ func (p *CLIGitProvider) run(
 			output += tail.String()
 		}
 
-		err = cliError(err, p.redact(redactArgURLs(output, args)))
+		err = cliError(err, p.redact(output))
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			err = fmt.Errorf("%w: %w", ctxErr, err)
 		}
@@ -741,18 +744,8 @@ func cliError(err error, output string) error {
 	return fmt.Errorf("%w: %w", keyErr, base)
 }
 
-// A user-info with a "/" or a space does not match: redactArgURLs removes it.
+// A user-info with a "/" or a space does not match: remoteUserInfo covers it.
 var urlUserInfoRegexp = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^/\s]*@`)
-
-func redactArgURLs(output string, args []string) string {
-	for _, arg := range args {
-		if strings.HasPrefix(arg, "http") {
-			output = strings.ReplaceAll(output, util.URLUserInfo(arg), "")
-		}
-	}
-
-	return output
-}
 
 func truncate(s string, limit int) string {
 	if len(s) <= limit {
@@ -763,6 +756,7 @@ func truncate(s string, limit int) string {
 }
 
 func (p *CLIGitProvider) redact(s string) string {
+	s = strings.ReplaceAll(s, p.remoteUserInfo, "")
 	s = urlUserInfoRegexp.ReplaceAllString(s, "$1")
 
 	secrets := p.secrets()
