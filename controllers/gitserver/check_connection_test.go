@@ -118,7 +118,7 @@ func TestReconcileGitServer_Reconcile_ConnectionCheck(t *testing.T) {
 			provider:   codebaseApi.GitProviderBitbucket,
 			wantCall:   "api.bitbucket.org /2.0/user/workspaces",
 			authHeader: "Authorization",
-			wantAuth:   "Basic " + checkToken,
+			wantAuth:   "Bearer " + checkToken,
 			wantName:   "Bitbucket host api.bitbucket.org",
 		},
 		{

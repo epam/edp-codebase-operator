@@ -19,17 +19,3 @@ func (s *BearerTokenAuthProvider) Intercept(_ context.Context, req *http.Request
 
 	return nil
 }
-
-type BasicTokenAuthProvider struct {
-	token string
-}
-
-func NewBasicTokenAuthProvider(token string) *BasicTokenAuthProvider {
-	return &BasicTokenAuthProvider{token: token}
-}
-
-func (s *BasicTokenAuthProvider) Intercept(_ context.Context, req *http.Request) error {
-	req.Header.Set("Authorization", fmt.Sprintf("Basic %s", s.token))
-
-	return nil
-}

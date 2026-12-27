@@ -11,6 +11,112 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestBitbucketClient_SendsTokenAsBearer(t *testing.T) {
+	t.Parallel()
+
+	const (
+		projectID  = "owner/repo"
+		webHookRef = "123"
+		repoPath   = "/repositories/owner/repo"
+		hooksPath  = repoPath + "/hooks"
+	)
+
+	tests := []struct {
+		name     string
+		call     func(ctx context.Context, b *BitbucketClient) error
+		wantCall string
+		status   int
+		answer   string
+	}{
+		{
+			name: "create webhook",
+			call: func(ctx context.Context, b *BitbucketClient) error {
+				_, err := b.CreateWebHook(ctx, "", "", projectID, "hook-secret", "https://hook.example.com", false)
+
+				return err
+			},
+			wantCall: http.MethodPost + " " + hooksPath,
+			status:   http.StatusCreated,
+			answer:   `{"uuid":"123","url":"https://hook.example.com"}`,
+		},
+		{
+			name: "get webhook",
+			call: func(ctx context.Context, b *BitbucketClient) error {
+				_, err := b.GetWebHook(ctx, "", "", projectID, webHookRef)
+
+				return err
+			},
+			wantCall: http.MethodGet + " " + hooksPath + "/" + webHookRef,
+			status:   http.StatusOK,
+			answer:   `{"uuid":"123","url":"https://hook.example.com"}`,
+		},
+		{
+			name: "list webhooks",
+			call: func(ctx context.Context, b *BitbucketClient) error {
+				_, err := b.GetWebHooks(ctx, "", "", projectID)
+
+				return err
+			},
+			wantCall: http.MethodGet + " " + hooksPath,
+			status:   http.StatusOK,
+			answer:   `{"values":[]}`,
+		},
+		{
+			name: "delete webhook",
+			call: func(ctx context.Context, b *BitbucketClient) error {
+				return b.DeleteWebHook(ctx, "", "", projectID, webHookRef)
+			},
+			wantCall: http.MethodDelete + " " + hooksPath + "/" + webHookRef,
+			status:   http.StatusNoContent,
+		},
+		{
+			name: "create repository",
+			call: func(ctx context.Context, b *BitbucketClient) error {
+				return b.CreateProject(ctx, "", "", projectID, RepositorySettings{})
+			},
+			wantCall: http.MethodPost + " " + repoPath,
+			status:   http.StatusCreated,
+			answer:   `{}`,
+		},
+		{
+			name: "search repository",
+			call: func(ctx context.Context, b *BitbucketClient) error {
+				_, err := b.ProjectExists(ctx, "", "", projectID)
+
+				return err
+			},
+			wantCall: http.MethodGet + " /repositories/owner",
+			status:   http.StatusOK,
+			answer:   `{"values":[]}`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var calls, credentials []string
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls = append(calls, r.Method+" "+r.URL.Path)
+				credentials = append(credentials, r.Header.Get("Authorization"))
+
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tt.status)
+				_, _ = w.Write([]byte(tt.answer))
+			}))
+			t.Cleanup(server.Close)
+
+			b, err := NewBitbucketClient(checkToken, WithBitbucketClientUrl(server.URL))
+			require.NoError(t, err)
+
+			require.NoError(t, tt.call(context.Background(), b))
+			assert.Equal(t, []string{tt.wantCall}, calls)
+			assert.Equal(t, []string{"Bearer " + checkToken}, credentials)
+		})
+	}
+}
+
 func TestBitbucketClient_CreateWebHook(t *testing.T) {
 	t.Parallel()
 

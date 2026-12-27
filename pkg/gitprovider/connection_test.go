@@ -96,7 +96,7 @@ func TestCheckConnection_Answers(t *testing.T) {
 			wantHost:   "api.bitbucket.org",
 			wantURI:    "/2.0/user/workspaces",
 			authHeader: "Authorization",
-			wantAuth:   "Basic " + checkToken,
+			wantAuth:   "Bearer " + checkToken,
 			answer:     `{"pagelen":10,"values":[]}`,
 			wantName:   "Bitbucket host api.bitbucket.org",
 		},

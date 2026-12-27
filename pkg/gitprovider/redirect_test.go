@@ -139,6 +139,12 @@ func TestGitProvider_RefusesRedirect(t *testing.T) {
 }
 
 func TestGitProvider_FollowsRedirectOnSameHost(t *testing.T) {
+	wantCredentials := map[string]string{
+		codebaseApi.GitProviderGithub:    "Bearer " + checkToken,
+		codebaseApi.GitProviderGitlab:    checkToken,
+		codebaseApi.GitProviderBitbucket: "Bearer " + checkToken,
+	}
+
 	for _, name := range redirectProviders {
 		t.Run(name, func(t *testing.T) {
 			var location, credential string
@@ -162,7 +168,7 @@ func TestGitProvider_FollowsRedirectOnSameHost(t *testing.T) {
 			_, err := provider.GetWebHooks(context.Background(), apiURL.String(), checkToken, "o/r")
 
 			require.NoError(t, err)
-			assert.Contains(t, credential, checkToken)
+			assert.Equal(t, wantCredentials[name], credential)
 		})
 	}
 }
