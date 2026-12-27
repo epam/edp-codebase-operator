@@ -20,6 +20,7 @@ func secretRefError(gitServer *codebaseApi.GitServer, access *gitaccess.Access) 
 	secretName := access.SecretName()
 	cause := "GitServer has no secretRef"
 	secretRule := "The secret must have"
+	tokenRule := ""
 
 	switch gitServer.Spec.GitProvider {
 	case codebaseApi.GitProviderGithub:
@@ -30,6 +31,10 @@ func secretRefError(gitServer *codebaseApi.GitServer, access *gitaccess.Access) 
 	default:
 		if secretName != "" {
 			return nil
+		}
+
+		if gitServer.Spec.GitProvider == codebaseApi.GitProviderBitbucket {
+			tokenRule = fmt.Sprintf(" The key %s must have the raw API token.", util.GitServerSecretTokenField)
 		}
 	}
 
@@ -44,11 +49,12 @@ func secretRefError(gitServer *codebaseApi.GitServer, access *gitaccess.Access) 
 	}
 
 	return fmt.Errorf(
-		"%s. %s\n%s the keys %s, %s and %s. See %s",
+		"%s. %s\n%s the keys %s, %s and %s.%s See %s",
 		cause, action, secretRule,
 		util.GitServerSecretTokenField,
 		util.GitServerSecretUserNameField,
 		util.GitServerSecretWebhookSecretField,
+		tokenRule,
 		upgradeGuideURL,
 	)
 }

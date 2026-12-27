@@ -40,7 +40,7 @@ func NewBitbucketClient(token string, opts ...BitbucketClientOptsSetter) (*Bitbu
 		o(defaults)
 	}
 
-	tokenProvider := NewBasicTokenAuthProvider(token)
+	tokenProvider := NewBearerTokenAuthProvider(token)
 
 	c, err := generated.NewClientWithResponses(
 		defaults.Url,

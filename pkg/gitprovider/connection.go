@@ -67,7 +67,7 @@ func CheckConnection(
 		check = ConnectionCheck{
 			Provider:  "Bitbucket",
 			URL:       apiURL + "/user/workspaces",
-			Authorize: NewBasicTokenAuthProvider(token).Intercept,
+			Authorize: NewBearerTokenAuthProvider(token).Intercept,
 			IsAnswer:  hasJSONField("values"),
 		}
 	default:

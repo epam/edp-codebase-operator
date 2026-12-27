@@ -861,7 +861,7 @@ func TestReconcileGitServer_Reconcile_NoSecretRef(t *testing.T) {
 		{
 			name:      "bitbucket: neither field",
 			provider:  codebaseApi.GitProviderBitbucket,
-			wantError: "GitServer has no secretRef. " + action + keys + guide,
+			wantError: "GitServer has no secretRef. " + action + keys + "The key token must have the raw API token. " + guide,
 		},
 	}
 

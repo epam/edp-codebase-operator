@@ -14,7 +14,7 @@ A GitServer secret has one format for GitHub, GitLab, Bitbucket and Gerrit: `tok
 
 ## Consequences
 
-- Bitbucket `token` is raw; the base64 `email:token` form is removed from the operator, the edp-tekton interceptor and reporter, the Bitbucket status task and gitfusion.
+- Bitbucket `token` is raw, sent as Bearer to the API; the base64 `email:token` form is removed from the operator, the edp-tekton interceptor and reporter, the Bitbucket status task and gitfusion.
 - GitLab reads `username` from the secret; the hard-coded `oauth2` user is removed.
 - `secretString` is set once. Rotation is not supported: the operator does not update a webhook that exists.
 - The portal generates `secretString` on create and keeps it on edit.
