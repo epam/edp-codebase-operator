@@ -718,3 +718,45 @@ func TestCodebaseValidationWebhook_ValidateUpdate_DuplicateGitUrlPath(t *testing
 
 	require.NoError(t, err)
 }
+
+func TestCodebaseValidationWebhook_ValidateUpdate_Language(t *testing.T) {
+	t.Parallel()
+
+	const unsupported = "unsupported-language"
+
+	tests := []struct {
+		name    string
+		oldLang string
+		newLang string
+		wantErr bool
+	}{
+		{name: "same unsupported language", oldLang: unsupported, newLang: unsupported},
+		{name: "unsupported to supported", oldLang: unsupported, newLang: "other"},
+		{name: "supported to unsupported", oldLang: "other", newLang: unsupported, wantErr: true},
+		{name: "unsupported to other unsupported", oldLang: unsupported, newLang: "cobol", wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			webhook, ctx := cloneURLWebhook(t)
+
+			oldCodebase := cloneCodebase(codebaseApi.Create, nil)
+			oldCodebase.Spec.Lang = tt.oldLang
+
+			newCodebase := cloneCodebase(codebaseApi.Create, nil)
+			newCodebase.Spec.Lang = tt.newLang
+
+			_, err := webhook.ValidateUpdate(ctx, oldCodebase, newCodebase)
+
+			if !tt.wantErr {
+				require.NoError(t, err)
+
+				return
+			}
+
+			require.ErrorContains(t, err, "provided unsupported language: "+tt.newLang)
+		})
+	}
+}
