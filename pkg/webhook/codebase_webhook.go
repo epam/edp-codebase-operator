@@ -71,6 +71,10 @@ func (r *CodebaseValidationWebhook) ValidateCreate(
 		return nil, err
 	}
 
+	if err = checkLanguage(createdCodebase); err != nil {
+		return nil, fmt.Errorf("codebase %s is invalid: %w", createdCodebase.Name, err)
+	}
+
 	if err = IsCodebaseValid(createdCodebase); err != nil {
 		return nil, fmt.Errorf("codebase %s is invalid: %w", createdCodebase.Name, err)
 	}
@@ -132,6 +136,10 @@ func (r *CodebaseValidationWebhook) ValidateUpdate(
 		return nil, nil
 	}
 
+	if err = checkLanguageOnUpdate(oldObj, updatedCodebase); err != nil {
+		return nil, fmt.Errorf("codebase %s is invalid: %w", updatedCodebase.Name, err)
+	}
+
 	if err = IsCodebaseValid(updatedCodebase); err != nil {
 		return nil, fmt.Errorf("codebase %s is invalid: %w", updatedCodebase.Name, err)
 	}
@@ -145,6 +153,17 @@ func (r *CodebaseValidationWebhook) ValidateUpdate(
 	}
 
 	return nil, nil
+}
+
+// A Codebase with a stored language that the rule refuses must stay writable:
+// the operator removes its finalizer with an update.
+func checkLanguageOnUpdate(oldObj runtime.Object, updated *v1.Codebase) error {
+	old, ok := oldObj.(*v1.Codebase)
+	if ok && old.Spec.Lang == updated.Spec.Lang {
+		return nil
+	}
+
+	return checkLanguage(updated)
 }
 
 // A Codebase with a stored URL that the rule refuses must stay writable.

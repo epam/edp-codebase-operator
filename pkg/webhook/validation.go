@@ -36,10 +36,6 @@ func IsCodebaseValid(codebase *codebaseApi.Codebase) error {
 		return fmt.Errorf("provided unsupported repository strategy: %s", string(codebase.Spec.Strategy))
 	}
 
-	if !containSettings(allowedCodebaseSettings["language"], codebase.Spec.Lang) {
-		return fmt.Errorf("provided unsupported language: %s", codebase.Spec.Lang)
-	}
-
 	if codebase.Spec.Versioning.Type != codebaseApi.VersioningTypDefault &&
 		(codebase.Spec.Versioning.StartFrom == nil || *codebase.Spec.Versioning.StartFrom == "") {
 		return fmt.Errorf("versioning start from is required when versioning type is not default")
@@ -47,6 +43,14 @@ func IsCodebaseValid(codebase *codebaseApi.Codebase) error {
 
 	if strings.HasSuffix(codebase.Spec.GitUrlPath, " ") {
 		return fmt.Errorf("gitUrlPath should not end with space")
+	}
+
+	return nil
+}
+
+func checkLanguage(codebase *codebaseApi.Codebase) error {
+	if !containSettings(allowedCodebaseSettings["language"], codebase.Spec.Lang) {
+		return fmt.Errorf("provided unsupported language: %s", codebase.Spec.Lang)
 	}
 
 	return nil

@@ -56,23 +56,6 @@ func TestIsCodebaseValid(t *testing.T) {
 			},
 		},
 		{
-			name: "should fail on language",
-			args: args{
-				cr: &codebaseApi.Codebase{
-					TypeMeta:   metaV1.TypeMeta{},
-					ObjectMeta: metaV1.ObjectMeta{},
-					Spec: codebaseApi.CodebaseSpec{
-						Lang:     "test-lang",
-						Strategy: "create",
-					},
-					Status: codebaseApi.CodebaseStatus{},
-				},
-			},
-			want: func(t require.TestingT, err error, i ...any) {
-				require.ErrorContains(t, err, "provided unsupported language: test-lang")
-			},
-		},
-		{
 			name: "should fail on versioning",
 			args: args{
 				cr: &codebaseApi.Codebase{
