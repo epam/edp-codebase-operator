@@ -5,13 +5,10 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	v1 "k8s.io/api/apps/v1"
 	coreV1 "k8s.io/api/core/v1"
 	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
-
-	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
 )
 
 func TestGetSecret_ShouldPass(t *testing.T) {
@@ -55,42 +52,6 @@ func TestGetSecret_ShouldFail(t *testing.T) {
 	if !strings.Contains(err.Error(), "secrets \"non-existing-stub-name\" not found") {
 		t.Fatalf("wrong error returned: %s", err.Error())
 	}
-}
-
-func TestGetGitServer_ShouldPass(t *testing.T) {
-	gs := &codebaseApi.GitServer{
-		ObjectMeta: metaV1.ObjectMeta{
-			Name:      "gerrit",
-			Namespace: "stub-namespace",
-		},
-	}
-
-	scheme := runtime.NewScheme()
-	scheme.AddKnownTypes(v1.SchemeGroupVersion, gs)
-	fakeCl := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(gs).Build()
-
-	ggs, err := GetGitServer(fakeCl, "gerrit", "stub-namespace")
-	assert.Equal(t, ggs.Name, "gerrit")
-	assert.NoError(t, err)
-}
-
-func TestGetGitServer_ShouldFailIfNotFound(t *testing.T) {
-	gs := &codebaseApi.GitServer{
-		ObjectMeta: metaV1.ObjectMeta{
-			Name:      "gerrit",
-			Namespace: "stub-namespace",
-		},
-	}
-
-	scheme := runtime.NewScheme()
-	scheme.AddKnownTypes(v1.SchemeGroupVersion, gs)
-	fakeCl := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(gs).Build()
-
-	ggs, err := GetGitServer(fakeCl, "non-existing", "stub-namespace")
-	assert.Nil(t, ggs)
-	assert.Error(t, err)
-
-	assert.Contains(t, err.Error(), "failed to find GitServer non-existing in k8s")
 }
 
 func TestGetWatchNamespace_IsDefined(t *testing.T) {

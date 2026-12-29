@@ -5,7 +5,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -50,12 +49,6 @@ func newRESTFixture(t *testing.T, handler http.HandlerFunc) (*RESTClient, *gitac
 	srv := httptest.NewTLSServer(handler)
 	t.Cleanup(srv.Close)
 
-	u, err := url.Parse(srv.URL)
-	require.NoError(t, err)
-
-	port, err := strconv.ParseInt(u.Port(), 10, 32)
-	require.NoError(t, err)
-
 	scheme := runtime.NewScheme()
 	require.NoError(t, corev1.AddToScheme(scheme))
 
@@ -64,8 +57,7 @@ func newRESTFixture(t *testing.T, handler http.HandlerFunc) (*RESTClient, *gitac
 		ObjectMeta: metav1.ObjectMeta{Name: "gerrit", Namespace: "default"},
 		Spec: codebaseApi.GitServerSpec{
 			GitProvider: codebaseApi.GitProviderGerrit,
-			GitHost:     u.Hostname(),
-			HttpsPort:   int32(port),
+			URL:         srv.URL,
 			SecretRef:   &codebaseApi.GitServerSecretRef{Name: "ci-gerrit"},
 		},
 	})

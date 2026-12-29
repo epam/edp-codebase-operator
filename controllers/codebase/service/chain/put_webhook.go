@@ -65,7 +65,11 @@ func (s *PutWebHook) ServeRequest(ctx context.Context, codebase *codebaseApi.Cod
 	access := gitaccess.NewResolver(s.client, gitproviderv2.NewGitProviderFactory).Resolve(gitServer)
 
 	projectID := codebase.Spec.GetProjectID()
-	gitHost := gitprovider.GetGitProviderAPIURL(gitServer)
+
+	apiURL, err := gitServer.GetAPIURL()
+	if err != nil {
+		return s.processCodebaseError(codebase, err)
+	}
 
 	if codebase.Status.GetWebHookRef() != "" {
 		gitProvider, creds, err := newAPIClient(ctx, gitServer, access, restyProvider(s.restyClient))
@@ -75,7 +79,7 @@ func (s *PutWebHook) ServeRequest(ctx context.Context, codebase *codebaseApi.Cod
 
 		_, err = gitProvider.GetWebHook(
 			ctx,
-			gitHost,
+			apiURL,
 			creds.Token,
 			projectID,
 			codebase.Status.GetWebHookRef(),
@@ -109,7 +113,7 @@ func (s *PutWebHook) ServeRequest(ctx context.Context, codebase *codebaseApi.Cod
 
 	webHook, err := gitProvider.CreateWebHookIfNotExists(
 		ctx,
-		gitHost,
+		apiURL,
 		creds.Token,
 		projectID,
 		creds.WebhookSecret,

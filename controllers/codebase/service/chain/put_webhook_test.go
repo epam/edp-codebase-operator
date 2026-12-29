@@ -88,8 +88,7 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-git-server",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:     "fake.gitlab.com",
-						HttpsPort:   443,
+						URL:         "https://fake.gitlab.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "test-secret"},
 						GitProvider: codebaseApi.GitProviderGitlab,
 					},
@@ -146,8 +145,7 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-git-server",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:     "fake.gitlab.com",
-						HttpsPort:   443,
+						URL:         "https://fake.gitlab.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "test-secret"},
 						GitProvider: codebaseApi.GitProviderGitlab,
 						WebhookUrl:  "https://fake.gitlab.com/webhook",
@@ -204,8 +202,7 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-git-server",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:     "fake.gitlab.com",
-						HttpsPort:   443,
+						URL:         "https://fake.gitlab.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "test-secret"},
 						GitProvider: codebaseApi.GitProviderGitlab,
 					},
@@ -278,8 +275,7 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-git-server",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:     "fake.gitlab.com",
-						HttpsPort:   443,
+						URL:         "https://fake.gitlab.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "test-secret"},
 						GitProvider: codebaseApi.GitProviderGitlab,
 					},
@@ -336,8 +332,7 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-git-server",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:     "fake.github.com",
-						HttpsPort:   443,
+						URL:         "https://fake.github.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "test-secret"},
 						GitProvider: codebaseApi.GitProviderGithub,
 					},
@@ -394,8 +389,7 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-git-server",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:     "fake.gitlab.com",
-						HttpsPort:   443,
+						URL:         "https://fake.gitlab.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "test-secret"},
 						GitProvider: codebaseApi.GitProviderGitlab,
 					},
@@ -460,8 +454,7 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-git-server",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:     "fake.gitlab.com",
-						HttpsPort:   443,
+						URL:         "https://fake.gitlab.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "test-secret"},
 						GitProvider: codebaseApi.GitProviderGitlab,
 					},
@@ -514,8 +507,7 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-git-server",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:     "fake.gitlab.com",
-						HttpsPort:   443,
+						URL:         "https://fake.gitlab.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "test-secret"},
 						GitProvider: codebaseApi.GitProviderGitlab,
 					},
@@ -571,8 +563,7 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-git-server",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:     "fake.gitlab.com",
-						HttpsPort:   443,
+						URL:         "https://fake.gitlab.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "test-secret"},
 						GitProvider: codebaseApi.GitProviderGitlab,
 					},
@@ -629,8 +620,7 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-git-server",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:     "fake.github.com",
-						HttpsPort:   443,
+						URL:         "https://fake.github.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "test-secret"},
 						GitProvider: codebaseApi.GitProviderGerrit,
 					},
@@ -666,8 +656,7 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-git-server",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:     "fake.gitlab.com",
-						HttpsPort:   443,
+						URL:         "https://fake.gitlab.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "test-secret"},
 						GitProvider: codebaseApi.GitProviderGitlab,
 					},
@@ -717,8 +706,7 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-git-server",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:     "fake.gitlab.com",
-						HttpsPort:   443,
+						URL:         "https://fake.gitlab.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "test-secret"},
 						GitProvider: codebaseApi.GitProviderGitlab,
 					},
@@ -765,8 +753,7 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-git-server",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:     "fake.gitlab.com",
-						HttpsPort:   443,
+						URL:         "https://fake.gitlab.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "test-secret"},
 						GitProvider: codebaseApi.GitProviderGitlab,
 					},
@@ -818,8 +805,7 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-git-server",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:     "fake.gitlab.com",
-						HttpsPort:   443,
+						URL:         "https://fake.gitlab.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "test-secret"},
 						GitProvider: codebaseApi.GitProviderGitlab,
 					},
@@ -863,8 +849,7 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-git-server",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:     "fake.gitlab.com",
-						HttpsPort:   443,
+						URL:         "https://fake.gitlab.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "test-secret"},
 						GitProvider: codebaseApi.GitProviderGitlab,
 					},
@@ -917,8 +902,7 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-git-server",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:     "fake.gitlab.com",
-						HttpsPort:   443,
+						URL:         "https://fake.gitlab.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "test-secret"},
 						GitProvider: codebaseApi.GitProviderGitlab,
 					},
@@ -961,8 +945,7 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-git-server",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:     "fake.gitlab.com",
-						HttpsPort:   443,
+						URL:         "https://fake.gitlab.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "test-secret"},
 						GitProvider: codebaseApi.GitProviderGitlab,
 					},
@@ -1001,8 +984,7 @@ func TestPutWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-git-server",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:     "fake.gitlab.com",
-						HttpsPort:   443,
+						URL:         "https://fake.gitlab.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "test-secret"},
 						GitProvider: codebaseApi.GitProviderGitlab,
 					},

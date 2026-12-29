@@ -56,6 +56,13 @@ func (s *DeleteWebHook) ServeRequest(ctx context.Context, codebase *codebaseApi.
 		return nil
 	}
 
+	apiURL, err := gitServer.GetAPIURL()
+	if err != nil {
+		log.Error(err, "Failed to delete webhook: unable to get the Git provider API URL")
+
+		return nil
+	}
+
 	access := gitaccess.NewResolver(s.client, gitproviderv2.NewGitProviderFactory).Resolve(gitServer)
 
 	gitProvider, creds, err := newAPIClient(ctx, gitServer, access, restyProvider(s.restyClient))
@@ -66,11 +73,10 @@ func (s *DeleteWebHook) ServeRequest(ctx context.Context, codebase *codebaseApi.
 	}
 
 	projectID := codebase.Spec.GetProjectID()
-	gitHost := gitprovider.GetGitProviderAPIURL(gitServer)
 
 	err = gitProvider.DeleteWebHook(
 		ctx,
-		gitHost,
+		apiURL,
 		creds.Token,
 		projectID,
 		codebase.Status.GetWebHookRef(),

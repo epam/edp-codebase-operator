@@ -16,6 +16,7 @@ There is also an `api/v1alpha1` group for the `Template` type.
 ```bash
 make build          # compile → dist/manager-<arch>
 make test           # unit tests (requires envtest binaries; downloads automatically)
+make test-crd       # CRD tests on Kubernetes 1.34 and 1.36 (ENVTEST_CRD_K8S_VERSIONS); downloads missing envtest binaries
 make lint           # golangci-lint v2
 make lint-fix       # golangci-lint with auto-fix
 make fmt            # go fmt ./...
@@ -55,7 +56,7 @@ make validate-docs  # CI check: fails if api.md or README.md are out of date
 cmd/main.go
   └── registers all 8 controllers + admission webhooks with controller-runtime Manager
 
-api/v1/                    — CRD type definitions (spec, status, kubebuilder markers)
+api/v1/                    — CRD type definitions (spec, status, kubebuilder markers). GitServer: GetHTTPSURL, GetHTTPSRepositoryURL and GetAPIURL check spec.url and return the error of CheckURL. Get each address of a GitServer from them. The check in Go and the CEL rules of GitServerSpec have one table of cases, api/v1/testdata/gitserver_urls.json: change the three together
 api/v1alpha1/              — Template CRD
 
 controllers/<resource>/

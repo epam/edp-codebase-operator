@@ -41,14 +41,14 @@ func TestPutGitWebRepoUrl_ServeRequest(t *testing.T) {
 			},
 			gitServer: &codebaseApi.GitServer{
 				ObjectMeta: metaV1.ObjectMeta{Name: "git-server", Namespace: namespace},
-				Spec:       codebaseApi.GitServerSpec{GitProvider: codebaseApi.GitProviderGithub, GitHost: "github.com"},
+				Spec:       codebaseApi.GitServerSpec{GitProvider: codebaseApi.GitProviderGithub, URL: "https://github.com"},
 			},
 			k8sObjects: []client.Object{
 				&codebaseApi.GitServer{
 					ObjectMeta: metaV1.ObjectMeta{Name: "git-server", Namespace: namespace},
 					Spec: codebaseApi.GitServerSpec{
 						GitProvider: codebaseApi.GitProviderGithub,
-						GitHost:     "github.com",
+						URL:         "https://github.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "git-secret"},
 					},
 				},
@@ -88,6 +88,7 @@ func TestPutGitWebRepoUrl_ServeRequest(t *testing.T) {
 					ObjectMeta: metaV1.ObjectMeta{Name: "git-server", Namespace: namespace},
 					Spec: codebaseApi.GitServerSpec{
 						GitProvider: "test-provider",
+						URL:         "https://git.example.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "git-secret"},
 					},
 				},
@@ -121,11 +122,11 @@ func TestPutGitWebRepoUrl_ServeRequest(t *testing.T) {
 	}
 }
 
-func TestPutGitWebRepoUrl_ServeRequest_RefusedGitHostNotInStatus(t *testing.T) {
+func TestPutGitWebRepoUrl_ServeRequest_RefusedURLNotInStatus(t *testing.T) {
 	t.Parallel()
 
 	gitServer := secretRefGitLabServer()
-	gitServer.Spec.GitHost = "http://bot:s3cret@gitlab.example.com"
+	gitServer.Spec.URL = "https://bot:s3cret@gitlab.example.com"
 
 	codebase := &codebaseApi.Codebase{
 		ObjectMeta: metaV1.ObjectMeta{Name: "test-app", Namespace: modeTestNamespace},
@@ -138,7 +139,7 @@ func TestPutGitWebRepoUrl_ServeRequest_RefusedGitHostNotInStatus(t *testing.T) {
 		WithStatusSubresource(codebase).
 		Build()
 
-	const wantErr = "GitServer gitlab: spec.gitHost must be a host name, without a scheme, a path or credentials"
+	wantErr := gitServer.CheckURL().Error()
 
 	require.EqualError(t, NewPutGitWebRepoUrl(k8sClient).ServeRequest(context.Background(), codebase), wantErr)
 	assert.Equal(t, wantErr, codebase.Status.DetailedMessage)
@@ -174,17 +175,33 @@ func TestPutGitWebRepoUrl_getGitWebURL(t *testing.T) {
 			},
 			gitServer: &codebaseApi.GitServer{
 				ObjectMeta: metaV1.ObjectMeta{Name: "git-server", Namespace: namespace},
-				Spec:       codebaseApi.GitServerSpec{GitProvider: codebaseApi.GitProviderGithub, GitHost: "github.com"},
+				Spec:       codebaseApi.GitServerSpec{GitProvider: codebaseApi.GitProviderGithub, URL: "https://github.com"},
 			},
 			k8sObjects: []client.Object{
 				&codebaseApi.GitServer{
 					ObjectMeta: metaV1.ObjectMeta{Name: "git-server", Namespace: namespace},
-					Spec:       codebaseApi.GitServerSpec{GitProvider: codebaseApi.GitProviderGithub, GitHost: "github.com"},
+					Spec:       codebaseApi.GitServerSpec{GitProvider: codebaseApi.GitProviderGithub, URL: "https://github.com"},
 				},
 				&codebaseApi.Codebase{
 					ObjectMeta: metaV1.ObjectMeta{Name: "test", Namespace: namespace, ResourceVersion: "1"},
 					Spec:       codebaseApi.CodebaseSpec{GitServer: "git-server", GitUrlPath: gitURL},
 					Status:     codebaseApi.CodebaseStatus{},
+				},
+			},
+			wantErr: require.NoError,
+		},
+		{
+			name:           "should return GitWebUrl with the port of the GitServer",
+			expectedWebUrl: "https://git.example.com:8443/test-owner/test-repo",
+			codebase: &codebaseApi.Codebase{
+				ObjectMeta: metaV1.ObjectMeta{Name: "test", Namespace: namespace},
+				Spec:       codebaseApi.CodebaseSpec{GitServer: "git-server", GitUrlPath: gitURL},
+			},
+			gitServer: &codebaseApi.GitServer{
+				ObjectMeta: metaV1.ObjectMeta{Name: "git-server", Namespace: namespace},
+				Spec: codebaseApi.GitServerSpec{
+					GitProvider: codebaseApi.GitProviderGitlab,
+					URL:         "https://git.example.com:8443",
 				},
 			},
 			wantErr: require.NoError,
@@ -199,12 +216,12 @@ func TestPutGitWebRepoUrl_getGitWebURL(t *testing.T) {
 			},
 			gitServer: &codebaseApi.GitServer{
 				ObjectMeta: metaV1.ObjectMeta{Name: "git-server", Namespace: namespace},
-				Spec:       codebaseApi.GitServerSpec{GitProvider: codebaseApi.GitProviderGerrit, GitHost: "gerrit"},
+				Spec:       codebaseApi.GitServerSpec{GitProvider: codebaseApi.GitProviderGerrit, URL: "https://gerrit"},
 			},
 			k8sObjects: []client.Object{
 				&codebaseApi.GitServer{
 					ObjectMeta: metaV1.ObjectMeta{Name: "git-server", Namespace: namespace},
-					Spec:       codebaseApi.GitServerSpec{GitProvider: codebaseApi.GitProviderGerrit, GitHost: "gerrit"},
+					Spec:       codebaseApi.GitServerSpec{GitProvider: codebaseApi.GitProviderGerrit, URL: "https://gerrit"},
 				},
 				&codebaseApi.Codebase{
 					ObjectMeta: metaV1.ObjectMeta{Name: "test", Namespace: namespace, ResourceVersion: "1"},
@@ -226,12 +243,12 @@ func TestPutGitWebRepoUrl_getGitWebURL(t *testing.T) {
 			},
 			gitServer: &codebaseApi.GitServer{
 				ObjectMeta: metaV1.ObjectMeta{Name: "git-server", Namespace: namespace},
-				Spec:       codebaseApi.GitServerSpec{GitProvider: codebaseApi.GitProviderGerrit, GitHost: "gerrit"},
+				Spec:       codebaseApi.GitServerSpec{GitProvider: codebaseApi.GitProviderGerrit, URL: "https://gerrit"},
 			},
 			k8sObjects: []client.Object{
 				&codebaseApi.GitServer{
 					ObjectMeta: metaV1.ObjectMeta{Name: "git-server", Namespace: namespace},
-					Spec:       codebaseApi.GitServerSpec{GitProvider: codebaseApi.GitProviderGerrit, GitHost: "github.com"},
+					Spec:       codebaseApi.GitServerSpec{GitProvider: codebaseApi.GitProviderGerrit, URL: "https://github.com"},
 				},
 				&codebaseApi.Codebase{
 					ObjectMeta: metaV1.ObjectMeta{Name: "test", Namespace: namespace},
@@ -252,12 +269,12 @@ func TestPutGitWebRepoUrl_getGitWebURL(t *testing.T) {
 			},
 			gitServer: &codebaseApi.GitServer{
 				ObjectMeta: metaV1.ObjectMeta{Name: "git-server", Namespace: namespace},
-				Spec:       codebaseApi.GitServerSpec{GitProvider: "test-provider", GitHost: "test-host"},
+				Spec:       codebaseApi.GitServerSpec{GitProvider: "test-provider", URL: "https://test-host"},
 			},
 			k8sObjects: []client.Object{
 				&codebaseApi.GitServer{
 					ObjectMeta: metaV1.ObjectMeta{Name: "git-server", Namespace: namespace},
-					Spec:       codebaseApi.GitServerSpec{GitProvider: "test-provider", GitHost: "test-host"},
+					Spec:       codebaseApi.GitServerSpec{GitProvider: "test-provider", URL: "https://test-host"},
 				},
 				&codebaseApi.Codebase{
 					ObjectMeta: metaV1.ObjectMeta{Name: "test", Namespace: namespace},

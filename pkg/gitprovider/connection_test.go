@@ -14,6 +14,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
 	"github.com/epam/edp-codebase-operator/v2/pkg/testutils"
@@ -25,13 +26,18 @@ const (
 )
 
 func gitServerFor(provider string) *codebaseApi.GitServer {
-	host := "git.example.com"
-	if provider == codebaseApi.GitProviderGithub {
-		host = "github.com"
+	serverURL := "https://git.example.com"
+
+	switch provider {
+	case codebaseApi.GitProviderGithub:
+		serverURL = "https://github.com"
+	case codebaseApi.GitProviderBitbucket:
+		serverURL = "https://bitbucket.org"
 	}
 
 	return &codebaseApi.GitServer{
-		Spec: codebaseApi.GitServerSpec{GitProvider: provider, GitHost: host, HttpsPort: 443},
+		ObjectMeta: metaV1.ObjectMeta{Name: "git-server"},
+		Spec:       codebaseApi.GitServerSpec{GitProvider: provider, URL: serverURL},
 	}
 }
 
@@ -84,12 +90,12 @@ func TestCheckConnection_Answers(t *testing.T) {
 		},
 		{
 			provider:   codebaseApi.GitProviderGitlab,
-			wantHost:   "git.example.com:443",
+			wantHost:   "git.example.com",
 			wantURI:    "/api/v4/personal_access_tokens/self",
 			authHeader: "PRIVATE-TOKEN",
 			wantAuth:   checkToken,
 			answer:     `{"id":4,"active":true,"scopes":["api"]}`,
-			wantName:   "GitLab host git.example.com:443",
+			wantName:   "GitLab host git.example.com",
 		},
 		{
 			provider:   codebaseApi.GitProviderBitbucket,
@@ -197,19 +203,19 @@ func TestCheckConnection_NoRequest(t *testing.T) {
 	tests := []struct {
 		name      string
 		provider  string
-		gitHost   string
+		url       string
 		wantError string
 	}{
 		{
 			name:      "host with a space",
 			provider:  codebaseApi.GitProviderGitlab,
-			gitHost:   "git example.com",
-			wantError: "the API URL of GitLab is not valid: check spec.gitHost and spec.httpsPort",
+			url:       "https://git example.com",
+			wantError: "GitServer git-server: spec.url must be https://host or https://host:port",
 		},
 		{
 			name:      "provider without a check",
 			provider:  codebaseApi.GitProviderGerrit,
-			gitHost:   "git.example.com",
+			url:       "https://git.example.com",
 			wantError: "unsupported git provider gerrit",
 		},
 	}
@@ -223,12 +229,21 @@ func TestCheckConnection_NoRequest(t *testing.T) {
 			})
 
 			gitServer := gitServerFor(tt.provider)
-			gitServer.Spec.GitHost = tt.gitHost
+			gitServer.Spec.URL = tt.url
 
-			require.EqualError(t,
+			require.ErrorContains(t,
 				CheckConnection(context.Background(), gitServer, transport, checkToken), tt.wantError)
 		})
 	}
+}
+
+func TestConnectionCheck_Run_RefusedAPIURL(t *testing.T) {
+	t.Parallel()
+
+	check := ConnectionCheck{Provider: "GitLab", URL: "https://bot:s3cret@git example.com"}
+
+	require.EqualError(t, check.Run(context.Background(), &http.Transport{}),
+		"the API URL of GitLab is not valid: check spec.url")
 }
 
 func refuseConnections(transport *http.Transport) {
@@ -449,7 +464,7 @@ func TestCheckConnection_ConnectionFailure(t *testing.T) {
 			}
 
 			err := CheckConnection(context.Background(), gitServerFor(codebaseApi.GitProviderGitlab), transport, token)
-			require.EqualError(t, err, "failed to connect to GitLab host git.example.com:443: "+tt.wantCause)
+			require.EqualError(t, err, "failed to connect to GitLab host git.example.com: "+tt.wantCause)
 			assertNoCredential(t, err)
 		})
 	}

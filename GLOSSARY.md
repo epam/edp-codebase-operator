@@ -47,8 +47,12 @@ _Avoid_: deleted branch, orphan branch
 ## Git servers
 
 **GitServer**:
-One Git host the platform talks to: Git provider, host, HTTPS port and the GitServer secret.
+One Git host the platform talks to: Git provider, URL and the GitServer secret.
 _Avoid_: VCS, SCM, Git provider (for the resource)
+
+**GitServer URL**:
+The one address of a GitServer, `spec.url`: `https://<host>` or `https://<host>:<port>`, used as written. The repository URL and the API URL come from it.
+_Avoid_: Git host (for the field), base URL
 
 **Git provider**:
 The kind of Git host: `gerrit`, `github`, `gitlab` or `bitbucket`. It selects the API adapter.
@@ -59,7 +63,7 @@ The one Secret a GitServer authenticates with. It holds `token` (the raw credent
 _Avoid_: credentials secret
 
 **Legacy GitServer**:
-A GitServer without `secretRef`, from a release before 3.18; it does not work, and its status has the correction.
+A GitServer without `url` or `secretRef`, from a release before 3.18; it does not work, and its status has the correction.
 _Avoid_: old GitServer
 
 **Webhook**:

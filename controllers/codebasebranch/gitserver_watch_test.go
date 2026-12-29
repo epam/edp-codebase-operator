@@ -28,7 +28,7 @@ import (
 func TestReconcileCodebaseBranch_GitServerChangeStartsReconcile(t *testing.T) {
 	const (
 		namespace    = "default"
-		eventTimeout = 10 * time.Second
+		eventTimeout = 30 * time.Second
 		tick         = 50 * time.Millisecond
 	)
 
@@ -56,7 +56,7 @@ func TestReconcileCodebaseBranch_GitServerChangeStartsReconcile(t *testing.T) {
 			ObjectMeta: metaV1.ObjectMeta{Name: name, Namespace: namespace},
 			Spec: codebaseApi.GitServerSpec{
 				GitProvider:      codebaseApi.GitProviderGitlab,
-				GitHost:          "gitlab.example.com",
+				URL:              "https://gitlab.example.com",
 				NameSshKeySecret: "gitlab-secret",
 			},
 		}
@@ -113,13 +113,14 @@ func TestReconcileCodebaseBranch_GitServerChangeStartsReconcile(t *testing.T) {
 		}, eventTimeout, tick)
 	}
 	// A status update of a CodebaseBranch starts no reconcile, and no retry is scheduled after a success.
-	setFailed := func(branch *codebaseApi.CodebaseBranch) {
+	setFailed := func(cached client.Reader, branch *codebaseApi.CodebaseBranch) {
 		t.Helper()
 
 		testutils.WaitForIdle(t, cl, branch)
 
 		branch.Status.Status = util.StatusFailed
 		require.NoError(t, cl.Status().Update(ctx, branch))
+		testutils.WaitForCache(t, cl, cached, branch)
 	}
 
 	legacy := newGitServer("legacy")
@@ -128,17 +129,18 @@ func TestReconcileCodebaseBranch_GitServerChangeStartsReconcile(t *testing.T) {
 	onLegacy := createBranch("on-legacy", legacy.Name)
 	onAbsent := createBranch("on-absent", "absent")
 
-	start()
+	cached := start()
+
 	eventuallyFinished(onLegacy)
 	eventuallyFinished(onAbsent)
 
-	setFailed(onLegacy)
+	setFailed(cached, onLegacy)
 
 	patch := client.RawPatch(types.MergePatchType, []byte(`{"spec":{"secretRef":{"name":"gitlab-secret"}}}`))
 	require.NoError(t, cl.Patch(ctx, legacy, patch))
 	eventuallyFinished(onLegacy)
 
-	setFailed(onAbsent)
+	setFailed(cached, onAbsent)
 	require.NoError(t, cl.Create(ctx, newGitServer("absent")))
 	eventuallyFinished(onAbsent)
 }

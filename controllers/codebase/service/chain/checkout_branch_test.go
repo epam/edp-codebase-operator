@@ -46,7 +46,7 @@ func TestCheckoutBranch_ShouldFailOnGetCurrentBranchName(t *testing.T) {
 		},
 		Spec: codebaseApi.GitServerSpec{
 			SecretRef: &codebaseApi.GitServerSecretRef{Name: fakeName},
-			GitHost:   fakeName,
+			URL:       "https://" + fakeName,
 		},
 	}
 	s := &coreV1.Secret{
@@ -113,7 +113,7 @@ func TestCheckoutBranch_ShouldFailOnCheckout(t *testing.T) {
 		},
 		Spec: codebaseApi.GitServerSpec{
 			SecretRef: &codebaseApi.GitServerSecretRef{Name: fakeName},
-			GitHost:   fakeName,
+			URL:       "https://" + fakeName,
 		},
 	}
 	s := &coreV1.Secret{
@@ -186,7 +186,7 @@ func TestCheckoutBranch_ShouldPassForCloneStrategy(t *testing.T) {
 		},
 		Spec: codebaseApi.GitServerSpec{
 			SecretRef: &codebaseApi.GitServerSecretRef{Name: fakeName},
-			GitHost:   fakeName,
+			URL:       "https://" + fakeName,
 		},
 	}
 	s := &coreV1.Secret{

@@ -352,7 +352,10 @@ func TestReconcileCodebaseBranch_Reconcile_ShouldRequeueWithCodebaseNotReady(t *
 	}
 	gs := &codebaseApi.GitServer{
 		ObjectMeta: metaV1.ObjectMeta{Name: "gitlab", Namespace: "namespace"},
-		Spec:       codebaseApi.GitServerSpec{SecretRef: &codebaseApi.GitServerSecretRef{Name: "gitlab-secret"}},
+		Spec: codebaseApi.GitServerSpec{
+			URL:       "https://git.example.com",
+			SecretRef: &codebaseApi.GitServerSecretRef{Name: "gitlab-secret"},
+		},
 	}
 
 	scheme := runtime.NewScheme()
@@ -714,6 +717,7 @@ func TestReconcileCodebaseBranch_Reconcile_ShouldSkipPipelinesForGitLab(t *testi
 		},
 		Spec: codebaseApi.GitServerSpec{
 			GitProvider: codebaseApi.GitProviderGithub,
+			URL:         "https://github.com",
 			SecretRef:   &codebaseApi.GitServerSecretRef{Name: "github-secret"},
 		},
 	}

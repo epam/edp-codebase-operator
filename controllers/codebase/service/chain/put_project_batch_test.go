@@ -3,10 +3,8 @@ package chain
 import (
 	"context"
 	"errors"
-	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -324,15 +322,8 @@ func newOutsideRepository(t *testing.T, srv *gittest.Server) string {
 func localGitServer(t *testing.T, srv *gittest.Server) *codebaseApi.GitServer {
 	t.Helper()
 
-	u, err := url.Parse(srv.URL)
-	require.NoError(t, err)
-
-	port, err := strconv.ParseInt(u.Port(), 10, 32)
-	require.NoError(t, err)
-
 	gitServer := secretRefGitLabServer()
-	gitServer.Spec.GitHost = u.Hostname()
-	gitServer.Spec.HttpsPort = int32(port)
+	gitServer.Spec.URL = srv.URL
 
 	return gitServer
 }

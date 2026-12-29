@@ -65,6 +65,7 @@ func TestCheckReferenceExists_ServeRequest(t *testing.T) {
 						Namespace: "default",
 					},
 					Spec: codebaseApi.GitServerSpec{
+						URL:       "https://git.example.com",
 						SecretRef: &codebaseApi.GitServerSecretRef{Name: "git-secret"},
 					},
 				},
@@ -118,6 +119,7 @@ func TestCheckReferenceExists_ServeRequest(t *testing.T) {
 						Namespace: "default",
 					},
 					Spec: codebaseApi.GitServerSpec{
+						URL:       "https://git.example.com",
 						SecretRef: &codebaseApi.GitServerSecretRef{Name: "git-secret"},
 					},
 				},
@@ -171,6 +173,7 @@ func TestCheckReferenceExists_ServeRequest(t *testing.T) {
 						Namespace: "default",
 					},
 					Spec: codebaseApi.GitServerSpec{
+						URL:       "https://git.example.com",
 						SecretRef: &codebaseApi.GitServerSecretRef{Name: "git-secret"},
 					},
 				},
@@ -263,7 +266,10 @@ func TestCheckReferenceExists_ServeRequest_ReferenceNotChecked(t *testing.T) {
 		},
 		&codebaseApi.GitServer{
 			ObjectMeta: metav1.ObjectMeta{Name: "gitserver", Namespace: "default"},
-			Spec:       codebaseApi.GitServerSpec{SecretRef: &codebaseApi.GitServerSecretRef{Name: "secret"}},
+			Spec: codebaseApi.GitServerSpec{
+				URL:       "https://git.example.com",
+				SecretRef: &codebaseApi.GitServerSecretRef{Name: "secret"},
+			},
 		},
 	}
 	secret := &coreV1.Secret{
@@ -322,8 +328,7 @@ func TestCheckReferenceExists_ServeRequest_SecretRef(t *testing.T) {
 			name: "secretRef: HTTPS with the secret username and token",
 			spec: codebaseApi.GitServerSpec{
 				GitProvider: codebaseApi.GitProviderGitlab,
-				GitHost:     "gitlab.example.com",
-				HttpsPort:   443,
+				URL:         "https://gitlab.example.com",
 				SecretRef:   &codebaseApi.GitServerSecretRef{Name: "secret"},
 			},
 			wantConfigs: []gitproviderv2.Config{{Token: "tkn", Username: "bot"}},
@@ -332,11 +337,20 @@ func TestCheckReferenceExists_ServeRequest_SecretRef(t *testing.T) {
 			name: "legacy GitServer: no Git operation",
 			spec: codebaseApi.GitServerSpec{
 				GitProvider:      codebaseApi.GitProviderGitlab,
-				GitHost:          "gitlab.example.com",
-				HttpsPort:        443,
+				URL:              "https://gitlab.example.com",
 				NameSshKeySecret: "secret",
 			},
 			wantErr: "GitServer gitserver has no secretRef: set spec.secretRef.name, see the GitServer status",
+		},
+		{
+			name: "refused url: no Git operation",
+			spec: codebaseApi.GitServerSpec{
+				GitProvider: codebaseApi.GitProviderGitlab,
+				URL:         "https://bot:s3cret@gitlab.example.com",
+				SecretRef:   &codebaseApi.GitServerSecretRef{Name: "secret"},
+			},
+			wantErr: "failed to check reference v1.0.0: " +
+				"GitServer gitserver: spec.url must be https://host or https://host:port",
 		},
 	}
 

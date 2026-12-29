@@ -80,7 +80,13 @@ func (h PutBranchInGit) ServeRequest(ctx context.Context, branch *codebaseApi.Co
 
 	access := gitaccess.NewResolver(h.Client, h.GitProviderFactory).Resolve(gitServer)
 	gitProvider := access.Git()
-	repoGitUrl := access.RepositoryURL(codebase.Spec.GetProjectID())
+
+	repoGitUrl, err := access.RepositoryURL(codebase.Spec.GetProjectID())
+	if err != nil {
+		putGitBranchSetFailedFields(branch, err.Error())
+
+		return err
+	}
 
 	// An empty FromCommit means the branch starts from the tip of the default branch.
 	fromRef := branch.Spec.FromCommit
@@ -88,7 +94,7 @@ func (h PutBranchInGit) ServeRequest(ctx context.Context, branch *codebaseApi.Co
 		fromRef = codebase.Spec.DefaultBranch
 	}
 
-	err := gitProvider.CreateRemoteBranchViaRefUpdate(ctx, repoGitUrl, branch.Spec.BranchName, fromRef)
+	err = gitProvider.CreateRemoteBranchViaRefUpdate(ctx, repoGitUrl, branch.Spec.BranchName, fromRef)
 	if err != nil {
 		putGitBranchSetFailedFields(branch, err.Error())
 

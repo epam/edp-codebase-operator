@@ -65,9 +65,16 @@ func (c CheckReferenceExists) ServeRequest(ctx context.Context, codebaseBranch *
 	}
 
 	access := gitaccess.NewResolver(c.Client, c.GitProviderFactory).Resolve(gitServer)
-	repoGitUrl := access.RepositoryURL(codebase.Spec.GetProjectID())
 
-	_, err := access.Git().ResolveRemoteReference(ctx, repoGitUrl, codebaseBranch.Spec.FromCommit)
+	repoGitUrl, err := access.RepositoryURL(codebase.Spec.GetProjectID())
+	if err != nil {
+		return c.processErr(
+			codebaseBranch,
+			fmt.Errorf("failed to check reference %s: %w", codebaseBranch.Spec.FromCommit, err),
+		)
+	}
+
+	_, err = access.Git().ResolveRemoteReference(ctx, repoGitUrl, codebaseBranch.Spec.FromCommit)
 	if errors.Is(err, gitproviderv2.ErrReferenceNotFound) {
 		return c.processErr(codebaseBranch, fmt.Errorf("reference %s doesn't exist: %w", codebaseBranch.Spec.FromCommit, err))
 	}

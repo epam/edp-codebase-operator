@@ -39,7 +39,10 @@ func CheckConnection(
 	transport *http.Transport,
 	token string,
 ) error {
-	apiURL := GetGitProviderAPIURL(gitServer)
+	apiURL, err := gitServer.GetAPIURL()
+	if err != nil {
+		return err
+	}
 
 	var check ConnectionCheck
 
@@ -85,7 +88,7 @@ func CheckConnection(
 func (c ConnectionCheck) Run(ctx context.Context, transport *http.Transport) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.URL, http.NoBody)
 	if err != nil {
-		return fmt.Errorf("the API URL of %s is not valid: check spec.gitHost and spec.httpsPort", c.Provider)
+		return fmt.Errorf("the API URL of %s is not valid: check spec.url", c.Provider)
 	}
 
 	host := c.Provider + " host " + req.URL.Host

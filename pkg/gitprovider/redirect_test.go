@@ -48,7 +48,10 @@ func providerWithTransport(t *testing.T, name string, transport *http.Transport)
 	provider, err := NewProvider(gitServer, resty.New().SetTransport(transport), checkToken)
 	require.NoError(t, err)
 
-	apiURL, err := url.Parse(GetGitProviderAPIURL(gitServer))
+	rawAPIURL, err := gitServer.GetAPIURL()
+	require.NoError(t, err)
+
+	apiURL, err := url.Parse(rawAPIURL)
 	require.NoError(t, err)
 
 	return provider, apiURL

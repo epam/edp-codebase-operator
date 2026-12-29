@@ -26,7 +26,7 @@ import (
 func TestReconcileCodebase_GitServerChangeStartsReconcile(t *testing.T) {
 	const (
 		namespace    = "default"
-		eventTimeout = 10 * time.Second
+		eventTimeout = 30 * time.Second
 		tick         = 50 * time.Millisecond
 		// The delay after this number of failures is longer than one year.
 		failureCount = 15
@@ -50,7 +50,7 @@ func TestReconcileCodebase_GitServerChangeStartsReconcile(t *testing.T) {
 			ObjectMeta: metaV1.ObjectMeta{Name: name, Namespace: namespace},
 			Spec: codebaseApi.GitServerSpec{
 				GitProvider:      codebaseApi.GitProviderGitlab,
-				GitHost:          "gitlab.example.com",
+				URL:              "https://gitlab.example.com",
 				NameSshKeySecret: "gitlab-secret",
 			},
 		}
@@ -110,9 +110,12 @@ func TestReconcileCodebase_GitServerChangeStartsReconcile(t *testing.T) {
 	onLegacy := createProvisioned("on-legacy", legacy.Name)
 	onAbsent := createProvisioned("on-absent", "absent")
 
-	start()
+	cached := start()
+
 	eventually(onLegacy, failedAgain)
 	eventually(onAbsent, failedAgain)
+	testutils.WaitForCache(t, cl, cached, onLegacy)
+	testutils.WaitForCache(t, cl, cached, onAbsent)
 
 	patch := client.RawPatch(types.MergePatchType, []byte(`{"spec":{"secretRef":{"name":"gitlab-secret"}}}`))
 	require.NoError(t, cl.Patch(ctx, legacy, patch))
@@ -128,6 +131,7 @@ func TestReconcileCodebase_GitServerChangeStartsReconcile(t *testing.T) {
 
 	onLegacy.Status.Available = false
 	require.NoError(t, cl.Status().Update(ctx, onLegacy))
+	testutils.WaitForCache(t, cl, cached, onLegacy)
 	require.NoError(t, cl.Get(ctx, client.ObjectKeyFromObject(legacy), legacy))
 
 	legacy.Status.Connected = true

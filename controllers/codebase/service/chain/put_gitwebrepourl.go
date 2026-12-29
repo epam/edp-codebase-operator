@@ -62,7 +62,6 @@ func (s *PutGitWebRepoUrl) ServeRequest(ctx context.Context, codebase *codebaseA
 }
 
 // getGitWebURL returns Git Web URL.
-// For GitHub and GitLab we return link to the repository in format: https://<git_host>/<git_org>/<git_repo>
 // For Gerrit we return link to the repository in format: https://<gerrit_host>/gitweb?p=<codebase>.git
 func (s *PutGitWebRepoUrl) getGitWebURL(
 	ctx context.Context,
@@ -71,8 +70,12 @@ func (s *PutGitWebRepoUrl) getGitWebURL(
 ) (string, error) {
 	switch gitServer.Spec.GitProvider {
 	case codebaseApi.GitProviderGitlab, codebaseApi.GitProviderGithub, codebaseApi.GitProviderBitbucket:
-		// For GitHub and GitLab we return link to the repository in format: https://<git_host>/<git_org>/<git_repo>
-		return fmt.Sprintf("https://%s/%s", gitServer.Spec.GitHost, codebase.Spec.GetProjectID()), nil
+		serverURL, err := gitServer.GetHTTPSURL()
+		if err != nil {
+			return "", err
+		}
+
+		return fmt.Sprintf("%s/%s", serverURL, codebase.Spec.GetProjectID()), nil
 
 	case codebaseApi.GitProviderGerrit:
 		link := &codebaseApi.QuickLink{}

@@ -54,8 +54,6 @@ const (
 
 	GithubDomain = "https://github.com/KubeRocketCI"
 
-	BitbucketCloudHost = "bitbucket.org"
-
 	CITekton = "tekton"
 	CIGitLab = "gitlab"
 

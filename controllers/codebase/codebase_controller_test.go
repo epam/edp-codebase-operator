@@ -159,7 +159,7 @@ func TestReconcileCodebase_Reconcile_CloneWithoutRepository(t *testing.T) {
 		ObjectMeta: metaV1.ObjectMeta{Name: "gitlab", Namespace: "default"},
 		Spec: codebaseApi.GitServerSpec{
 			GitProvider: codebaseApi.GitProviderGitlab,
-			GitHost:     "git.example.com",
+			URL:         "https://git.example.com",
 			SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-secret"},
 		},
 	}

@@ -23,7 +23,7 @@ func StartEnvTest(
 	namespace string,
 	crdPaths []string,
 	setup func(mgr ctrl.Manager) error,
-) (cl client.Client, start func()) {
+) (cl client.Client, start func() client.Reader) {
 	t.Helper()
 
 	testEnv := &envtest.Environment{CRDDirectoryPaths: crdPaths, ErrorIfCRDPathMissing: true}
@@ -36,7 +36,7 @@ func StartEnvTest(
 	cl, err = client.New(cfg, client.Options{Scheme: scheme})
 	require.NoError(t, err)
 
-	return cl, func() {
+	return cl, func() client.Reader {
 		t.Helper()
 
 		mgr, err := ctrl.NewManager(cfg, ctrl.Options{
@@ -58,7 +58,29 @@ func StartEnvTest(
 			cancel()
 			assert.NoError(t, <-stopped)
 		})
+
+		return mgr.GetClient()
 	}
+}
+
+// WaitForCache must run before a change of another kind that starts a reconcile of obj:
+// the manager has one watch for each kind, and the events of two watches have no order.
+func WaitForCache(t *testing.T, cl client.Client, cached client.Reader, obj client.Object) {
+	t.Helper()
+
+	const (
+		tick    = 50 * time.Millisecond
+		timeout = 30 * time.Second
+	)
+
+	key := client.ObjectKeyFromObject(obj)
+	inCache := obj.DeepCopyObject().(client.Object)
+
+	require.Eventually(t, func() bool {
+		return cl.Get(context.Background(), key, obj) == nil &&
+			cached.Get(context.Background(), key, inCache) == nil &&
+			obj.GetResourceVersion() == inCache.GetResourceVersion()
+	}, timeout, tick)
 }
 
 func WaitForIdle(t *testing.T, cl client.Client, obj client.Object) {

@@ -147,10 +147,15 @@ func GetGitRepositoryContext(
 
 	access := gitaccess.NewResolver(c, gitProviderFactory).Resolve(gitServer)
 
+	repoURL, err := access.RepositoryURL(codebase.Spec.GetProjectID())
+	if err != nil {
+		return nil, err
+	}
+
 	return &GitRepositoryContext{
 		GitServer:  gitServer,
 		Access:     access,
-		RepoGitUrl: access.RepositoryURL(codebase.Spec.GetProjectID()),
+		RepoGitUrl: repoURL,
 		WorkDir:    util.GetWorkDir(codebase.Name, codebase.Namespace),
 	}, nil
 }
