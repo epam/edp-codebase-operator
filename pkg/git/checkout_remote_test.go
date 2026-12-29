@@ -56,7 +56,7 @@ func buildOriginWithClone(t *testing.T) (string, string) {
 
 	workDir := path.Join(t.TempDir(), "clone")
 	gp := NewCLIGitProvider(Config{})
-	require.NoError(t, gp.Clone(context.Background(), originDir, workDir))
+	require.NoError(t, gp.Clone(context.Background(), "file://"+originDir, workDir))
 
 	return originDir, workDir
 }
@@ -107,7 +107,7 @@ func TestCheckout_RemoteBranchPresentAtCloneTime(t *testing.T) {
 
 	workDir := path.Join(t.TempDir(), "clone")
 	gp := NewCLIGitProvider(Config{})
-	require.NoError(t, gp.Clone(context.Background(), originDir, workDir))
+	require.NoError(t, gp.Clone(context.Background(), "file://"+originDir, workDir))
 
 	require.NoError(t, gp.Checkout(context.Background(), workDir, "feature", true))
 	require.Equal(t, "feature", workdirHead(t, workDir).Name().Short())

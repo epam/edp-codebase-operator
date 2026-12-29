@@ -341,7 +341,7 @@ func TestGitProvider_AddRemoteLink(t *testing.T) {
 	}{
 		{
 			name:      "should add remote link successfully",
-			remoteUrl: "git@host:32/app.git",
+			remoteUrl: "https://git.example.com:8443/app.git",
 			initRepo: func(t *testing.T) string {
 				dir := t.TempDir()
 				_, err := gogit.PlainInit(dir, false)
@@ -359,12 +359,12 @@ func TestGitProvider_AddRemoteLink(t *testing.T) {
 
 				require.Equal(t, "origin", remote.Config().Name)
 				require.Len(t, remote.Config().URLs, 1)
-				require.Equal(t, "git@host:32/app.git", remote.Config().URLs[0])
+				require.Equal(t, "https://git.example.com:8443/app.git", remote.Config().URLs[0])
 			},
 		},
 		{
 			name:      "empty git dir",
-			remoteUrl: "git@host:32/app.git",
+			remoteUrl: "https://git.example.com:8443/app.git",
 			initRepo: func(t *testing.T) string {
 				dir := t.TempDir()
 
@@ -388,70 +388,11 @@ func TestGitProvider_AddRemoteLink(t *testing.T) {
 }
 
 func TestGitProvider_getAuth(t *testing.T) {
-	tests := []struct {
-		name    string
-		config  Config
-		wantErr bool
-		wantNil bool
-	}{
-		{
-			name: "token authentication",
-			config: Config{
-				Token:    "test-token",
-				Username: "test-user",
-			},
-			wantErr: false,
-			wantNil: false,
-		},
-		{
-			name: "no authentication",
-			config: Config{
-				Token:  "",
-				SSHKey: "",
-			},
-			wantErr: false,
-			wantNil: true,
-		},
-		{
-			name: "invalid SSH key",
-			config: Config{
-				SSHKey: "invalid-key-format",
-			},
-			wantErr: true,
-			wantNil: false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			gp := NewGitProvider(tt.config)
-			auth, err := gp.getAuth()
-
-			if tt.wantErr {
-				require.Error(t, err)
-				return
-			}
-
-			require.NoError(t, err)
-
-			if tt.wantNil {
-				assert.Nil(t, auth)
-			} else {
-				assert.NotNil(t, auth)
-			}
-		})
-	}
-}
-
-func TestGitProvider_getTokenAuth(t *testing.T) {
-	auth := NewGitProvider(Config{Username: "test-user", Token: "test-token"}).getTokenAuth()
-
-	assert.Equal(t, &githttp.BasicAuth{Username: "test-user", Password: "test-token"}, auth)
-}
-
-func TestGitProvider_NewGitProvider(t *testing.T) {
-	assert.Equal(t, "git", NewGitProvider(Config{}).config.SSHUser)
-	assert.Equal(t, "custom-user", NewGitProvider(Config{SSHUser: "custom-user"}).config.SSHUser)
+	assert.Equal(t,
+		&githttp.BasicAuth{Username: "test-user", Password: "test-token"},
+		NewGitProvider(Config{Username: "test-user", Token: "test-token"}).getAuth(),
+	)
+	assert.Nil(t, NewGitProvider(Config{Username: "test-user"}).getAuth())
 }
 
 func TestGitProvider_Init(t *testing.T) {
@@ -1086,38 +1027,6 @@ func TestCLIGitProvider_CheckoutRemoteBranch_NoRemote(t *testing.T) {
 			}
 
 			require.NoError(t, err)
-		})
-	}
-}
-
-// Host key lookups are keyed on the port actually dialled, which the repository
-// URL determines: ssh:// carries a port, the scp-style form cannot.
-func TestSshTarget(t *testing.T) {
-	tests := []struct {
-		name    string
-		repoURL string
-		want    string
-	}{
-		{
-			name:    "ssh url carries its port",
-			repoURL: "ssh://gerrit.example.com:29418/my-project",
-			want:    "gerrit.example.com:29418",
-		},
-		{
-			name:    "scp-style url has no port and defaults to 22",
-			repoURL: "git@github.com:owner/repo.git",
-			want:    "github.com:22",
-		},
-		{
-			name:    "ssh url with a non-standard port",
-			repoURL: "ssh://git@git.example.com:2222/owner/repo.git",
-			want:    "git.example.com:2222",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, sshTarget(tt.repoURL))
 		})
 	}
 }

@@ -57,9 +57,7 @@ func TestPutProject_ServeRequest_CloneSourceURL(t *testing.T) {
 
 			k8sClient := fake.NewClientBuilder().
 				WithScheme(modeTestScheme(t)).
-				WithObjects(codebase, &codebaseApi.GitServer{
-					ObjectMeta: metav1.ObjectMeta{Name: "gitlab", Namespace: "default"},
-				}).
+				WithObjects(codebase, secretRefGitLabServer(), fullGitServerSecret("gitlab-secret")).
 				WithStatusSubresource(codebase).
 				Build()
 

@@ -45,10 +45,8 @@ func TestCheckoutBranch_ShouldFailOnGetCurrentBranchName(t *testing.T) {
 			Namespace: fakeNamespace,
 		},
 		Spec: codebaseApi.GitServerSpec{
-			NameSshKeySecret: fakeName,
-			GitHost:          fakeName,
-			SshPort:          22,
-			GitUser:          fakeName,
+			SecretRef: &codebaseApi.GitServerSecretRef{Name: fakeName},
+			GitHost:   fakeName,
 		},
 	}
 	s := &coreV1.Secret{
@@ -61,19 +59,20 @@ func TestCheckoutBranch_ShouldFailOnGetCurrentBranchName(t *testing.T) {
 			"password": []byte("pass"),
 		},
 	}
-	ssh := &coreV1.Secret{
+	gitServerSecret := &coreV1.Secret{
 		ObjectMeta: metaV1.ObjectMeta{
 			Name:      fakeName,
 			Namespace: fakeNamespace,
 		},
 		Data: map[string][]byte{
-			util.PrivateSShKeyName: []byte("fake-ssh-key"),
+			util.GitServerSecretTokenField:    []byte("tkn"),
+			util.GitServerSecretUserNameField: []byte("bot"),
 		},
 	}
 	scheme := runtime.NewScheme()
-	scheme.AddKnownTypes(coreV1.SchemeGroupVersion, s, ssh)
+	scheme.AddKnownTypes(coreV1.SchemeGroupVersion, s, gitServerSecret)
 	scheme.AddKnownTypes(codebaseApi.GroupVersion, c, gs)
-	fakeCl := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(s, c, gs, ssh).Build()
+	fakeCl := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(s, c, gs, gitServerSecret).Build()
 
 	mGit := gitServerMocks.NewMockGit(t)
 	mGit.On("GetCurrentBranchName", testify.Anything, "project-path").Return("", errors.New("FATAL:FAILED"))
@@ -113,10 +112,8 @@ func TestCheckoutBranch_ShouldFailOnCheckout(t *testing.T) {
 			Namespace: fakeNamespace,
 		},
 		Spec: codebaseApi.GitServerSpec{
-			NameSshKeySecret: fakeName,
-			GitHost:          fakeName,
-			SshPort:          22,
-			GitUser:          fakeName,
+			SecretRef: &codebaseApi.GitServerSecretRef{Name: fakeName},
+			GitHost:   fakeName,
 		},
 	}
 	s := &coreV1.Secret{
@@ -129,19 +126,20 @@ func TestCheckoutBranch_ShouldFailOnCheckout(t *testing.T) {
 			"password": []byte("pass1"),
 		},
 	}
-	ssh := &coreV1.Secret{
+	gitServerSecret := &coreV1.Secret{
 		ObjectMeta: metaV1.ObjectMeta{
 			Name:      fakeName,
 			Namespace: fakeNamespace,
 		},
 		Data: map[string][]byte{
-			util.PrivateSShKeyName: []byte("fake-ssh-key"),
+			util.GitServerSecretTokenField:    []byte("tkn"),
+			util.GitServerSecretUserNameField: []byte("bot"),
 		},
 	}
 	scheme := runtime.NewScheme()
-	scheme.AddKnownTypes(coreV1.SchemeGroupVersion, s, ssh)
+	scheme.AddKnownTypes(coreV1.SchemeGroupVersion, s, gitServerSecret)
 	scheme.AddKnownTypes(codebaseApi.GroupVersion, c, gs)
-	fakeCl := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(s, c, gs, ssh).Build()
+	fakeCl := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(s, c, gs, gitServerSecret).Build()
 
 	mGit := gitServerMocks.NewMockGit(t)
 	mGit.On("GetCurrentBranchName", testify.Anything, "project-path").Return("some-other-branch", nil)
@@ -187,10 +185,8 @@ func TestCheckoutBranch_ShouldPassForCloneStrategy(t *testing.T) {
 			Namespace: fakeNamespace,
 		},
 		Spec: codebaseApi.GitServerSpec{
-			NameSshKeySecret: fakeName,
-			GitHost:          fakeName,
-			SshPort:          22,
-			GitUser:          fakeName,
+			SecretRef: &codebaseApi.GitServerSecretRef{Name: fakeName},
+			GitHost:   fakeName,
 		},
 	}
 	s := &coreV1.Secret{
@@ -203,19 +199,20 @@ func TestCheckoutBranch_ShouldPassForCloneStrategy(t *testing.T) {
 			"password": []byte("pass"),
 		},
 	}
-	ssh := &coreV1.Secret{
+	gitServerSecret := &coreV1.Secret{
 		ObjectMeta: metaV1.ObjectMeta{
 			Name:      fakeName,
 			Namespace: fakeNamespace,
 		},
 		Data: map[string][]byte{
-			util.PrivateSShKeyName: []byte("fake"),
+			util.GitServerSecretTokenField:    []byte("tkn"),
+			util.GitServerSecretUserNameField: []byte("bot"),
 		},
 	}
 	scheme := runtime.NewScheme()
-	scheme.AddKnownTypes(coreV1.SchemeGroupVersion, s, ssh)
+	scheme.AddKnownTypes(coreV1.SchemeGroupVersion, s, gitServerSecret)
 	scheme.AddKnownTypes(codebaseApi.GroupVersion, c, gs)
-	fakeCl := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(s, c, gs, ssh).Build()
+	fakeCl := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(s, c, gs, gitServerSecret).Build()
 
 	mGit := gitServerMocks.NewMockGit(t)
 	mGit.On("GetCurrentBranchName", testify.Anything, "project-path").Return("some-other-branch", nil)

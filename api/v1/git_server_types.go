@@ -16,13 +16,6 @@ const (
 
 const defaultHTTPSPort = 443
 
-type GitServerMode string
-
-const (
-	GitServerModeHTTPS GitServerMode = "https"
-	GitServerModeSSH   GitServerMode = "ssh"
-)
-
 // GitServerSecretRef references a Secret in the namespace of the GitServer.
 type GitServerSecretRef struct {
 	// Name of the Secret.
@@ -38,24 +31,19 @@ type GitServerSpec struct {
 	// If the value breaks a rule, the GitServer status has an error and the operator does not connect to the Git server.
 	GitHost string `json:"gitHost"`
 
-	// GitUser is a user name for git server.
-	// Not used with secretRef.
-	// +kubebuilder:default:=git
+	// GitUser is not used, removed in 3.19.
 	// +optional
-	GitUser string `json:"gitUser"`
+	GitUser string `json:"gitUser,omitempty"`
 
 	HttpsPort int32 `json:"httpsPort"`
 
-	// SshPort is the SSH port of the git server.
-	// Not used with secretRef.
-	// Default with nameSshKeySecret for gitlab and bitbucket: 22.
+	// SshPort is not used, removed in 3.19.
 	// +optional
 	SshPort int32 `json:"sshPort,omitempty"`
 
 	// SecretRef references the GitServer secret in the namespace of the GitServer.
-	// Git operations use HTTPS only; the id_rsa key is ignored.
-	// secretRef wins when nameSshKeySecret is also set.
-	// A GitServer needs secretRef or nameSshKeySecret: with neither, its status has an error.
+	// Git operations use HTTPS only.
+	// A GitServer needs secretRef: without it, its status has an error that gives the correction.
 	// Required keys:
 	//   - token: Git provider access token, used as the HTTPS Git password and the API token
 	//   - username: Git user for HTTPS
@@ -63,19 +51,7 @@ type GitServerSpec struct {
 	// +optional
 	SecretRef *GitServerSecretRef `json:"secretRef,omitempty"`
 
-	// NameSshKeySecret is the name of the Kubernetes secret containing Git repository credentials.
-	// Git operations use SSH only, with the user from gitUser.
-	// Not supported with gitProvider github and gerrit: use secretRef.
-	// Not read when secretRef is set.
-	// A GitServer needs secretRef or nameSshKeySecret: with neither, its status has an error.
-	// Required keys:
-	//   - token: Git provider access token, used as the API token
-	//   - id_rsa: SSH private key for Git operations
-	//   - secretString: Webhook secret for validating webhook requests
-	// The operator verifies the server's host key against its ssh-known-hosts ConfigMap;
-	// hosts other than github.com, gitlab.com, bitbucket.org and ssh.bitbucket.org must be added there first.
-	// +kubebuilder:example:=my-git-credentials
-	// +kubebuilder:validation:MinLength=1
+	// NameSshKeySecret is not used, removed in 3.19. Use secretRef.
 	// +optional
 	NameSshKeySecret string `json:"nameSshKeySecret,omitempty"`
 
@@ -150,12 +126,12 @@ type GitServer struct {
 	Status GitServerStatus `json:"status,omitempty"`
 }
 
-func (in *GitServer) GetSecretNameAndMode() (name string, mode GitServerMode) {
-	if in.Spec.SecretRef != nil {
-		return in.Spec.SecretRef.Name, GitServerModeHTTPS
+func (in *GitServer) GetSecretName() (string, error) {
+	if in.Spec.SecretRef == nil || in.Spec.SecretRef.Name == "" {
+		return "", fmt.Errorf("GitServer %s has no secretRef: set spec.secretRef.name, see the GitServer status", in.Name)
 	}
 
-	return in.Spec.NameSshKeySecret, GitServerModeSSH
+	return in.Spec.SecretRef.Name, nil
 }
 
 // The leading slash of gitURLPath is optional.

@@ -40,7 +40,6 @@ func fullGitServerSecret(name string) *corev1.Secret {
 			util.GitServerSecretTokenField:         []byte("tkn"),
 			util.GitServerSecretUserNameField:      []byte("bot"),
 			util.GitServerSecretWebhookSecretField: []byte("hook-secret"),
-			util.PrivateSShKeyName:                 []byte("ssh-key"),
 		},
 	}
 }
@@ -58,16 +57,13 @@ func secretRefGitLabServer() *codebaseApi.GitServer {
 }
 
 func legacyGitLabServer() *codebaseApi.GitServer {
-	return &codebaseApi.GitServer{
-		ObjectMeta: metav1.ObjectMeta{Name: "gitlab", Namespace: modeTestNamespace},
-		Spec: codebaseApi.GitServerSpec{
-			GitProvider:      codebaseApi.GitProviderGitlab,
-			GitHost:          "gitlab.example.com",
-			GitUser:          "git",
-			HttpsPort:        443,
-			NameSshKeySecret: "gitlab-secret",
-		},
-	}
+	gitServer := secretRefGitLabServer()
+	gitServer.Spec.SecretRef = nil
+	gitServer.Spec.NameSshKeySecret = "gitlab-secret"
+	gitServer.Spec.GitUser = "git"
+	gitServer.Spec.SshPort = 22
+
+	return gitServer
 }
 
 func modeTestScheme(t *testing.T) *runtime.Scheme {
@@ -94,144 +90,140 @@ func expectFirstPush(git *gitmocks.MockGit, repoURL string) {
 	git.EXPECT().Push(testify.Anything, testify.Anything, testify.Anything, testify.Anything).Return(nil)
 }
 
-func TestPutProject_ServeRequest_GitServerMode(t *testing.T) {
-	tests := []struct {
-		name       string
-		gitServer  *codebaseApi.GitServer
-		wantURL    string
-		wantConfig gitproviderv2.Config
+func TestPutProject_ServeRequest_SecretRef(t *testing.T) {
+	t.Setenv(util.WorkDirEnv, t.TempDir())
+
+	gitServer := secretRefGitLabServer()
+	codebase := &codebaseApi.Codebase{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-app", Namespace: modeTestNamespace},
+		Spec: codebaseApi.CodebaseSpec{
+			Strategy:      codebaseApi.Create,
+			GitServer:     gitServer.Name,
+			GitUrlPath:    "/group/test-app",
+			DefaultBranch: "main",
+			EmptyProject:  true,
+		},
+	}
+
+	k8sClient := fake.NewClientBuilder().
+		WithScheme(modeTestScheme(t)).
+		WithObjects(codebase, gitServer, fullGitServerSecret("gitlab-secret")).
+		WithStatusSubresource(codebase).
+		Build()
+
+	git := gitmocks.NewMockGit(t)
+	expectEmptyProject(git)
+	expectFirstPush(git, "https://gitlab.example.com/group/test-app.git")
+
+	var gitServerConfigs []gitproviderv2.Config
+
+	gitFactory := func(cfg gitproviderv2.Config) gitproviderv2.Git {
+		// The zero Config is the client without credentials for local operations.
+		if cfg != (gitproviderv2.Config{}) {
+			gitServerConfigs = append(gitServerConfigs, cfg)
+		}
+
+		return git
+	}
+
+	api := mocks.NewMockGitProjectProvider(t)
+	api.EXPECT().ProjectExists(testify.Anything, "https://gitlab.example.com:443", "tkn", "group/test-app").
+		Return(false, nil)
+	api.EXPECT().
+		CreateProject(testify.Anything, "https://gitlab.example.com:443", "tkn", "group/test-app", testify.Anything).
+		Return(nil)
+	api.EXPECT().
+		SetDefaultBranch(testify.Anything, "https://gitlab.example.com:443", "tkn", "group/test-app", "main").
+		Return(nil)
+
+	var apiTokens []string
+
+	apiFactory := func(_ *codebaseApi.GitServer, token string) (gitprovider.GitProjectProvider, error) {
+		apiTokens = append(apiTokens, token)
+
+		return api, nil
+	}
+
+	h := NewPutProject(k8sClient, nil, apiFactory, gitFactory)
+
+	require.NoError(t, h.ServeRequest(ctrl.LoggerInto(context.Background(), logr.Discard()), codebase))
+
+	require.NotEmpty(t, gitServerConfigs)
+
+	for _, cfg := range gitServerConfigs {
+		assert.Equal(t, gitproviderv2.Config{Token: "tkn", Username: "bot"}, cfg)
+	}
+
+	assert.Equal(t, []string{"tkn", "tkn", "tkn"}, apiTokens, "the token is read for each API operation")
+
+	got := &codebaseApi.Codebase{}
+	require.NoError(t, k8sClient.Get(context.Background(), client.ObjectKeyFromObject(codebase), got))
+	assert.Equal(t, util.ProjectPushedStatus, got.Status.Git)
+}
+
+func TestCodebaseChain_LegacyGitServer(t *testing.T) {
+	const wantErr = "GitServer gitlab has no secretRef: set spec.secretRef.name, see the GitServer status"
+
+	type handler interface {
+		ServeRequest(ctx context.Context, codebase *codebaseApi.Codebase) error
+	}
+
+	gitFactory := func(gitproviderv2.Config) gitproviderv2.Git { return gitmocks.NewMockGit(t) }
+
+	tests := map[string]struct {
+		ciTool  string
+		handler func(k8sClient client.Client) handler
 	}{
-		{
-			name:      "secretRef: HTTPS with the secret username and token, id_rsa ignored",
-			gitServer: secretRefGitLabServer(),
-			wantURL:   "https://gitlab.example.com/group/test-app.git",
-			wantConfig: gitproviderv2.Config{
-				Token:    "tkn",
-				Username: "bot",
+		"PutGitWebRepoUrl": {
+			ciTool:  util.CITekton,
+			handler: func(k8sClient client.Client) handler { return NewPutGitWebRepoUrl(k8sClient) },
+		},
+		"PutProject": {
+			ciTool: util.CITekton,
+			handler: func(k8sClient client.Client) handler {
+				return NewPutProject(k8sClient, nil, nil, gitFactory)
 			},
 		},
-		{
-			name:      "nameSshKeySecret: SSH with gitUser, port 22 without sshPort",
-			gitServer: legacyGitLabServer(),
-			wantURL:   "git@gitlab.example.com:group/test-app.git",
-			wantConfig: gitproviderv2.Config{
-				SSHKey:  "ssh-key",
-				SSHUser: "git",
+		"PutWebHook": {
+			ciTool:  util.CITekton,
+			handler: func(k8sClient client.Client) handler { return NewPutWebHook(k8sClient, resty.New()) },
+		},
+		"PutGitLabCIConfig": {
+			ciTool: util.CIGitLab,
+			handler: func(k8sClient client.Client) handler {
+				return NewPutGitLabCIConfig(k8sClient, nil, gitFactory)
 			},
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
 			t.Setenv(util.WorkDirEnv, t.TempDir())
 
 			codebase := &codebaseApi.Codebase{
 				ObjectMeta: metav1.ObjectMeta{Name: "test-app", Namespace: modeTestNamespace},
 				Spec: codebaseApi.CodebaseSpec{
 					Strategy:      codebaseApi.Create,
-					GitServer:     tt.gitServer.Name,
+					GitServer:     "gitlab",
 					GitUrlPath:    "/group/test-app",
 					DefaultBranch: "main",
-					EmptyProject:  true,
+					CiTool:        tt.ciTool,
 				},
 			}
 
 			k8sClient := fake.NewClientBuilder().
 				WithScheme(modeTestScheme(t)).
-				WithObjects(codebase, tt.gitServer, fullGitServerSecret("gitlab-secret")).
+				WithObjects(codebase, legacyGitLabServer(), fullGitServerSecret("gitlab-secret")).
 				WithStatusSubresource(codebase).
 				Build()
 
-			git := gitmocks.NewMockGit(t)
-			expectEmptyProject(git)
-			expectFirstPush(git, tt.wantURL)
+			err := tt.handler(k8sClient).ServeRequest(ctrl.LoggerInto(context.Background(), logr.Discard()), codebase)
 
-			var gitServerConfigs []gitproviderv2.Config
-
-			gitFactory := func(cfg gitproviderv2.Config) gitproviderv2.Git {
-				// The zero Config is the client without credentials for local operations.
-				if cfg != (gitproviderv2.Config{}) {
-					gitServerConfigs = append(gitServerConfigs, cfg)
-				}
-
-				return git
-			}
-
-			api := mocks.NewMockGitProjectProvider(t)
-			api.EXPECT().ProjectExists(testify.Anything, "https://gitlab.example.com:443", "tkn", "group/test-app").
-				Return(false, nil)
-			api.EXPECT().
-				CreateProject(testify.Anything, "https://gitlab.example.com:443", "tkn", "group/test-app", testify.Anything).
-				Return(nil)
-			api.EXPECT().
-				SetDefaultBranch(testify.Anything, "https://gitlab.example.com:443", "tkn", "group/test-app", "main").
-				Return(nil)
-
-			var apiTokens []string
-
-			apiFactory := func(_ *codebaseApi.GitServer, token string) (gitprovider.GitProjectProvider, error) {
-				apiTokens = append(apiTokens, token)
-
-				return api, nil
-			}
-
-			h := NewPutProject(k8sClient, nil, apiFactory, gitFactory)
-
-			require.NoError(t, h.ServeRequest(ctrl.LoggerInto(context.Background(), logr.Discard()), codebase))
-
-			require.NotEmpty(t, gitServerConfigs)
-
-			for _, cfg := range gitServerConfigs {
-				assert.Equal(t, tt.wantConfig, cfg)
-			}
-
-			assert.Equal(t, []string{"tkn", "tkn", "tkn"}, apiTokens, "the token is read for each API operation")
-
-			got := &codebaseApi.Codebase{}
-			require.NoError(t, k8sClient.Get(context.Background(), client.ObjectKeyFromObject(codebase), got))
-			assert.Equal(t, util.ProjectPushedStatus, got.Status.Git)
+			require.ErrorContains(t, err, wantErr)
+			assert.Contains(t, codebase.Status.DetailedMessage, wantErr)
+			assert.Equal(t, util.StatusFailed, codebase.Status.Status)
 		})
 	}
-}
-
-func TestPutProject_ServeRequest_NameSshKeySecretEmptyToken(t *testing.T) {
-	t.Setenv(util.WorkDirEnv, t.TempDir())
-
-	codebase := &codebaseApi.Codebase{
-		ObjectMeta: metav1.ObjectMeta{Name: "test-app", Namespace: modeTestNamespace},
-		Spec: codebaseApi.CodebaseSpec{
-			Strategy:      codebaseApi.Create,
-			GitServer:     "gitlab",
-			GitUrlPath:    "/group/test-app",
-			DefaultBranch: "main",
-			EmptyProject:  true,
-		},
-	}
-	secret := fullGitServerSecret("gitlab-secret")
-	secret.Data[util.GitServerSecretTokenField] = nil
-
-	k8sClient := fake.NewClientBuilder().
-		WithScheme(modeTestScheme(t)).
-		WithObjects(codebase, legacyGitLabServer(), secret).
-		WithStatusSubresource(codebase).
-		Build()
-
-	git := gitmocks.NewMockGit(t)
-	expectEmptyProject(git)
-
-	h := NewPutProject(
-		k8sClient,
-		nil,
-		func(*codebaseApi.GitServer, string) (gitprovider.GitProjectProvider, error) {
-			t.Error("API client built with an empty token")
-
-			return nil, assert.AnError
-		},
-		func(gitproviderv2.Config) gitproviderv2.Git { return git },
-	)
-
-	err := h.ServeRequest(ctrl.LoggerInto(context.Background(), logr.Discard()), codebase)
-	require.ErrorContains(t, err, "GitServer secret gitlab-secret has no value for required keys: token")
 }
 
 func TestPrepareGitRepository_RefusedGitHostNotPrinted(t *testing.T) {

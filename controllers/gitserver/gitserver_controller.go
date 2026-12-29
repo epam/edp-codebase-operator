@@ -8,12 +8,9 @@ import (
 
 	coreV1 "k8s.io/api/core/v1"
 	k8sErrors "k8s.io/apimachinery/pkg/api/errors"
-	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/event"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
@@ -42,10 +39,6 @@ func NewReconcileGitServer(c client.Client) *ReconcileGitServer {
 type ReconcileGitServer struct {
 	client    client.Client
 	transport *http.Transport
-}
-
-func (r *ReconcileGitServer) access(gitServer *codebaseApi.GitServer) *gitaccess.Access {
-	return gitaccess.NewResolver(r.client, gitproviderv2.NewGitProviderFactory).Resolve(gitServer)
 }
 
 func (r *ReconcileGitServer) SetupWithManager(mgr ctrl.Manager) error {
@@ -105,7 +98,7 @@ func (r *ReconcileGitServer) gitServersWithSecret(
 	var gitServers []codebaseApi.GitServer
 
 	for i := range list.Items {
-		if r.access(&list.Items[i]).SecretName() == secretName {
+		if name, err := list.Items[i].GetSecretName(); err == nil && name == secretName {
 			gitServers = append(gitServers, list.Items[i])
 		}
 	}
@@ -116,8 +109,7 @@ func (r *ReconcileGitServer) gitServersWithSecret(
 // +kubebuilder:rbac:groups=v2.edp.epam.com,namespace=placeholder,resources=gitservers,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=v2.edp.epam.com,namespace=placeholder,resources=gitservers/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=v2.edp.epam.com,namespace=placeholder,resources=gitservers/finalizers,verbs=update
-// update sets the GitServer ownerReference on its credential Secret.
-// +kubebuilder:rbac:groups="",namespace=placeholder,resources=secrets,verbs=get;list;watch;update
+// +kubebuilder:rbac:groups="",namespace=placeholder,resources=secrets,verbs=get;list;watch
 // +kubebuilder:rbac:groups="networking.k8s.io",namespace=placeholder,resources=ingresses,verbs=get;create
 // +kubebuilder:rbac:groups="gateway.networking.k8s.io",namespace=placeholder,resources=httproutes,verbs=get;create
 // +kubebuilder:rbac:groups="route.openshift.io",namespace=placeholder,resources=routes,verbs=get;create
@@ -180,105 +172,24 @@ func (r *ReconcileGitServer) Reconcile(ctx context.Context, request reconcile.Re
 	}, nil
 }
 
-// ensureSecretOwnership makes an SSH GitServer the controller owner of its secret so
-// that Kubernetes garbage-collects the Secret when the GitServer is deleted, regardless of the
-// deletion path (portal UI, kubectl, CLI).
-// The secret of a GitServer with secretRef can hold values that a user wrote by hand and that
-// External Secrets Operator cannot restore. An ExternalSecret that merges into it sets no owner.
-func (r *ReconcileGitServer) ensureSecretOwnership(ctx context.Context, gitServer *codebaseApi.GitServer) error {
-	access := r.access(gitServer)
-	if access.Mode() == codebaseApi.GitServerModeHTTPS {
-		return nil
-	}
-
-	secretName := access.SecretName()
-	secret := &coreV1.Secret{}
-
-	if err := r.client.Get(ctx, types.NamespacedName{
-		Namespace: gitServer.Namespace,
-		Name:      secretName,
-	}, secret); err != nil {
-		if k8sErrors.IsNotFound(err) {
-			// The secret hasn't been provisioned yet; a later reconcile will set ownership.
-			return nil
-		}
-
-		return fmt.Errorf("failed to get secret %s: %w", secretName, err)
-	}
-
-	// Leave the secret untouched if it already has a controller owner: either this GitServer
-	// (idempotent re-reconcile) or another resource such as an ExternalSecret.
-	if controllerRef := metaV1.GetControllerOf(secret); controllerRef != nil {
-		return nil
-	}
-
-	// Don't take exclusive ownership of a secret referenced by several GitServers, otherwise
-	// deleting one of them would garbage-collect credentials still in use by the others.
-	gitServers, err := r.gitServersWithSecret(ctx, gitServer.Namespace, secretName)
-	if err != nil {
-		return err
-	}
-
-	for i := range gitServers {
-		if gitServers[i].Name != gitServer.Name {
-			return nil
-		}
-	}
-
-	if err := controllerutil.SetControllerReference(gitServer, secret, r.client.Scheme()); err != nil {
-		return fmt.Errorf("failed to set owner reference on secret %s: %w", secret.Name, err)
-	}
-
-	if err := r.client.Update(ctx, secret); err != nil {
-		return fmt.Errorf("failed to update secret %s with owner reference: %w", secret.Name, err)
-	}
-
-	return nil
-}
-
 func (r *ReconcileGitServer) checkGitServer(ctx context.Context, gitServer *codebaseApi.GitServer) error {
-	log := ctrl.LoggerFrom(ctx)
-
 	if err := gitaccess.CheckGitHost(gitServer); err != nil {
 		return err
 	}
 
-	log.Info("Checking GitServer", "host", gitServer.Spec.GitHost)
+	ctrl.LoggerFrom(ctx).Info("Checking GitServer", "host", gitServer.Spec.GitHost)
 
-	access := r.access(gitServer)
-
-	if err := secretRefError(gitServer, access); err != nil {
+	if err := secretRefError(gitServer); err != nil {
 		return err
 	}
 
-	if err := r.ensureSecretOwnership(ctx, gitServer); err != nil {
-		return err
-	}
+	access := gitaccess.NewResolver(r.client, gitproviderv2.NewGitProviderFactory).Resolve(gitServer)
 
 	if err := access.CheckSecret(ctx); err != nil {
 		return err
 	}
 
-	if access.Mode() != codebaseApi.GitServerModeSSH {
-		return r.checkConnection(ctx, gitServer, access)
-	}
-
-	creds, err := access.Credentials(ctx)
-	if err != nil {
-		return err
-	}
-
-	sshData := creds.SSH
-
-	log.Info("Data from request is extracted", "host", sshData.Host, "port", sshData.Port)
-
-	if err = checkGitServerConnection(sshData, log); err != nil {
-		return fmt.Errorf("failed to establish connection to Git Server %s: %w", sshData.Host, err)
-	}
-
-	log.Info("Git server connection is established", "host", sshData.Host)
-
-	return nil
+	return r.checkConnection(ctx, gitServer, access)
 }
 
 func (r *ReconcileGitServer) checkConnection(

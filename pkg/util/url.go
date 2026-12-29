@@ -106,13 +106,3 @@ func GetHostWithProtocol(host string) string {
 
 	return fmt.Sprintf("https://%v", host)
 }
-
-// SSHHost returns the host for SSH connections to a git server.
-// Bitbucket Cloud SSH endpoint: ssh.bitbucket.org. HTTPS and web links stay on gitHost.
-func SSHHost(gitProvider, gitHost string) string {
-	if gitProvider == codebaseApi.GitProviderBitbucket && strings.EqualFold(gitHost, BitbucketCloudHost) {
-		return BitbucketCloudSSHHost
-	}
-
-	return gitHost
-}

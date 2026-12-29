@@ -4,53 +4,49 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	metaV1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-func TestGitServer_GetSecretNameAndMode(t *testing.T) {
+func TestGitServer_GetSecretName(t *testing.T) {
 	t.Parallel()
+
+	const wantErr = "GitServer gitlab has no secretRef: set spec.secretRef.name, see the GitServer status"
 
 	tests := []struct {
 		name     string
 		spec     GitServerSpec
 		wantName string
-		wantMode GitServerMode
+		wantErr  string
 	}{
 		{
-			name:     "secretRef selects HTTPS",
+			name:     "secretRef",
 			spec:     GitServerSpec{SecretRef: &GitServerSecretRef{Name: "app-secret"}},
 			wantName: "app-secret",
-			wantMode: GitServerModeHTTPS,
 		},
 		{
-			name: "secretRef selects HTTPS when the SSH user and port are set",
-			spec: GitServerSpec{
-				SecretRef: &GitServerSecretRef{Name: "app-secret"},
-				GitUser:   "git",
-				SshPort:   22,
-			},
-			wantName: "app-secret",
-			wantMode: GitServerModeHTTPS,
-		},
-		{
-			name: "secretRef wins over nameSshKeySecret",
+			name: "secretRef and the old fields",
 			spec: GitServerSpec{
 				SecretRef:        &GitServerSecretRef{Name: "app-secret"},
-				NameSshKeySecret: "ssh-secret",
+				NameSshKeySecret: "old-secret",
+				GitUser:          "git",
+				SshPort:          22,
 			},
 			wantName: "app-secret",
-			wantMode: GitServerModeHTTPS,
 		},
 		{
-			name:     "nameSshKeySecret selects SSH",
-			spec:     GitServerSpec{NameSshKeySecret: "ssh-secret", GitUser: "git", SshPort: 22},
-			wantName: "ssh-secret",
-			wantMode: GitServerModeSSH,
+			name:    "only the old fields",
+			spec:    GitServerSpec{NameSshKeySecret: "old-secret", GitUser: "git", SshPort: 22},
+			wantErr: wantErr,
 		},
 		{
-			name:     "nameSshKeySecret selects SSH when the SSH port is not set",
-			spec:     GitServerSpec{NameSshKeySecret: "ssh-secret"},
-			wantName: "ssh-secret",
-			wantMode: GitServerModeSSH,
+			name:    "no secret name",
+			wantErr: wantErr,
+		},
+		{
+			name:    "secretRef with an empty name",
+			spec:    GitServerSpec{SecretRef: &GitServerSecretRef{}},
+			wantErr: wantErr,
 		},
 	}
 
@@ -58,10 +54,19 @@ func TestGitServer_GetSecretNameAndMode(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			gotName, gotMode := (&GitServer{Spec: tt.spec}).GetSecretNameAndMode()
+			gitServer := &GitServer{ObjectMeta: metaV1.ObjectMeta{Name: "gitlab"}, Spec: tt.spec}
 
-			assert.Equal(t, tt.wantName, gotName)
-			assert.Equal(t, tt.wantMode, gotMode)
+			got, err := gitServer.GetSecretName()
+
+			assert.Equal(t, tt.wantName, got)
+
+			if tt.wantErr != "" {
+				require.EqualError(t, err, tt.wantErr)
+
+				return
+			}
+
+			require.NoError(t, err)
 		})
 	}
 }

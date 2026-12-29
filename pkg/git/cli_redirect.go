@@ -40,8 +40,7 @@ func (p *CLIGitProvider) redirectConfig(ctx context.Context, remoteURL, service 
 	var credential *url.Userinfo
 
 	switch {
-	// The SSH key wins over the token: see buildEnv.
-	case p.config.Token != "" && p.config.SSHKey == "":
+	case p.config.Token != "":
 		credential = url.UserPassword(p.config.Username, p.config.Token)
 	case userInfo != "":
 		username, password, _ := strings.Cut(strings.TrimSuffix(userInfo, "@"), ":")

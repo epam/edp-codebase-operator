@@ -63,9 +63,6 @@ func TestGetGitServer_ShouldPass(t *testing.T) {
 			Name:      "gerrit",
 			Namespace: "stub-namespace",
 		},
-		Spec: codebaseApi.GitServerSpec{
-			SshPort: 22,
-		},
 	}
 
 	scheme := runtime.NewScheme()
@@ -82,9 +79,6 @@ func TestGetGitServer_ShouldFailIfNotFound(t *testing.T) {
 		ObjectMeta: metaV1.ObjectMeta{
 			Name:      "gerrit",
 			Namespace: "stub-namespace",
-		},
-		Spec: codebaseApi.GitServerSpec{
-			SshPort: 22,
 		},
 	}
 

@@ -180,10 +180,9 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitProvider:      codebaseApi.GitProviderGitlab,
-						GitHost:          "gitlab.example.com",
-						GitUser:          "edp-ci",
-						NameSshKeySecret: "gitlab-access-token",
+						GitProvider: codebaseApi.GitProviderGitlab,
+						GitHost:     "gitlab.example.com",
+						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-access-token"},
 					},
 				},
 				&corev1.Secret{
@@ -192,7 +191,8 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Data: map[string][]byte{
-						"token": []byte("fake-token"),
+						"token":    []byte("fake-token"),
+						"username": []byte("bot"),
 					},
 				},
 			},
@@ -253,10 +253,9 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitProvider:      codebaseApi.GitProviderGithub,
-						GitHost:          "github.com",
-						GitUser:          "edp-ci",
-						NameSshKeySecret: "github-access-token",
+						GitProvider: codebaseApi.GitProviderGithub,
+						GitHost:     "github.com",
+						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "github-access-token"},
 					},
 				},
 				&corev1.Secret{
@@ -265,7 +264,8 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Data: map[string][]byte{
-						"token": []byte("fake-token"),
+						"token":    []byte("fake-token"),
+						"username": []byte("bot"),
 					},
 				},
 			},
@@ -327,10 +327,9 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitProvider:      codebaseApi.GitProviderGitlab,
-						GitHost:          "gitlab.example.com",
-						GitUser:          "edp-ci",
-						NameSshKeySecret: "gitlab-access-token",
+						GitProvider: codebaseApi.GitProviderGitlab,
+						GitHost:     "gitlab.example.com",
+						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-access-token"},
 					},
 				},
 				&corev1.Secret{
@@ -339,7 +338,8 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Data: map[string][]byte{
-						"token": []byte("fake-token"),
+						"token":    []byte("fake-token"),
+						"username": []byte("bot"),
 					},
 				},
 			},
@@ -401,10 +401,9 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitProvider:      codebaseApi.GitProviderGitlab,
-						GitHost:          "gitlab.example.com",
-						GitUser:          "edp-ci",
-						NameSshKeySecret: "gitlab-access-token",
+						GitProvider: codebaseApi.GitProviderGitlab,
+						GitHost:     "gitlab.example.com",
+						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-access-token"},
 					},
 				},
 				&corev1.Secret{
@@ -413,7 +412,8 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Data: map[string][]byte{
-						"token": []byte("fake-token"),
+						"token":    []byte("fake-token"),
+						"username": []byte("bot"),
 					},
 				},
 			},
@@ -469,10 +469,9 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitProvider:      codebaseApi.GitProviderGithub,
-						GitHost:          "github.com",
-						GitUser:          "edp-ci",
-						NameSshKeySecret: "github-access-token",
+						GitProvider: codebaseApi.GitProviderGithub,
+						GitHost:     "github.com",
+						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "github-access-token"},
 					},
 				},
 				&corev1.Secret{
@@ -481,7 +480,8 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Data: map[string][]byte{
-						"token": []byte("fake-token"),
+						"token":    []byte("fake-token"),
+						"username": []byte("bot"),
 					},
 				},
 			},
@@ -539,10 +539,9 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitProvider:      codebaseApi.GitProviderGitlab,
-						GitHost:          "gitlab.example.com",
-						GitUser:          "edp-ci",
-						NameSshKeySecret: "gitlab-access-token",
+						GitProvider: codebaseApi.GitProviderGitlab,
+						GitHost:     "gitlab.example.com",
+						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-access-token"},
 					},
 				},
 				&corev1.Secret{
@@ -551,7 +550,8 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Data: map[string][]byte{
-						"token": []byte("fake-token"),
+						"token":    []byte("fake-token"),
+						"username": []byte("bot"),
 					},
 				},
 			},
@@ -612,10 +612,9 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitProvider:      codebaseApi.GitProviderGithub,
-						GitHost:          "github.com",
-						GitUser:          "edp-ci",
-						NameSshKeySecret: "github-access-token",
+						GitProvider: codebaseApi.GitProviderGithub,
+						GitHost:     "github.com",
+						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "github-access-token"},
 					},
 				},
 				&corev1.Secret{
@@ -624,7 +623,8 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Data: map[string][]byte{
-						"token": []byte("fake-token"),
+						"token":    []byte("fake-token"),
+						"username": []byte("bot"),
 					},
 				},
 			},
@@ -686,10 +686,9 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitProvider:      codebaseApi.GitProviderGitlab,
-						GitHost:          "gitlab.example.com",
-						GitUser:          "edp-ci",
-						NameSshKeySecret: "gitlab-access-token",
+						GitProvider: codebaseApi.GitProviderGitlab,
+						GitHost:     "gitlab.example.com",
+						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-access-token"},
 					},
 				},
 				&corev1.Secret{
@@ -698,7 +697,8 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Data: map[string][]byte{
-						"token": []byte("fake-token"),
+						"token":    []byte("fake-token"),
+						"username": []byte("bot"),
 					},
 				},
 			},
@@ -762,10 +762,9 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitProvider:      codebaseApi.GitProviderGithub,
-						GitHost:          "github.com",
-						GitUser:          "edp-ci",
-						NameSshKeySecret: "github-access-token",
+						GitProvider: codebaseApi.GitProviderGithub,
+						GitHost:     "github.com",
+						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "github-access-token"},
 					},
 				},
 				&corev1.Secret{
@@ -774,7 +773,8 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Data: map[string][]byte{
-						"token": []byte("fake-token"),
+						"token":    []byte("fake-token"),
+						"username": []byte("bot"),
 					},
 				},
 			},
@@ -822,10 +822,9 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitProvider:      codebaseApi.GitProviderGitlab,
-						GitHost:          "gitlab.example.com",
-						GitUser:          "edp-ci",
-						NameSshKeySecret: "gitlab-access-token",
+						GitProvider: codebaseApi.GitProviderGitlab,
+						GitHost:     "gitlab.example.com",
+						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-access-token"},
 					},
 				},
 				&corev1.Secret{
@@ -834,7 +833,8 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Data: map[string][]byte{
-						"token": []byte("fake-token"),
+						"token":    []byte("fake-token"),
+						"username": []byte("bot"),
 					},
 				},
 			},
@@ -881,10 +881,9 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitProvider:      codebaseApi.GitProviderGitlab,
-						GitHost:          "gitlab.example.com",
-						GitUser:          "edp-ci",
-						NameSshKeySecret: "gitlab-access-token",
+						GitProvider: codebaseApi.GitProviderGitlab,
+						GitHost:     "gitlab.example.com",
+						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-access-token"},
 					},
 				},
 				&corev1.Secret{
@@ -893,7 +892,8 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Data: map[string][]byte{
-						"token": []byte("fake-token"),
+						"token":    []byte("fake-token"),
+						"username": []byte("bot"),
 					},
 				},
 			},
@@ -955,10 +955,9 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitProvider:      codebaseApi.GitProviderGitlab,
-						GitHost:          "gitlab.example.com",
-						GitUser:          "edp-ci",
-						NameSshKeySecret: "gitlab-access-token",
+						GitProvider: codebaseApi.GitProviderGitlab,
+						GitHost:     "gitlab.example.com",
+						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-access-token"},
 					},
 				},
 				&corev1.Secret{
@@ -967,7 +966,8 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Data: map[string][]byte{
-						"token": []byte("fake-token"),
+						"token":    []byte("fake-token"),
+						"username": []byte("bot"),
 					},
 				},
 			},
@@ -1031,10 +1031,9 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitProvider:      codebaseApi.GitProviderGitlab,
-						GitHost:          "gitlab.example.com",
-						GitUser:          "edp-ci",
-						NameSshKeySecret: "gitlab-access-token",
+						GitProvider: codebaseApi.GitProviderGitlab,
+						GitHost:     "gitlab.example.com",
+						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-access-token"},
 					},
 				},
 				&corev1.Secret{
@@ -1043,7 +1042,8 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Data: map[string][]byte{
-						"token": []byte("fake-token"),
+						"token":    []byte("fake-token"),
+						"username": []byte("bot"),
 					},
 				},
 			},
@@ -1099,10 +1099,9 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitProvider:      codebaseApi.GitProviderGitlab,
-						GitHost:          "gitlab.example.com",
-						GitUser:          "edp-ci",
-						NameSshKeySecret: "gitlab-access-token",
+						GitProvider: codebaseApi.GitProviderGitlab,
+						GitHost:     "gitlab.example.com",
+						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-access-token"},
 					},
 				},
 				&corev1.Secret{
@@ -1111,7 +1110,8 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Data: map[string][]byte{
-						"token": []byte("fake-token"),
+						"token":    []byte("fake-token"),
+						"username": []byte("bot"),
 					},
 				},
 			},
@@ -1173,10 +1173,9 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitProvider:      codebaseApi.GitProviderGitlab,
-						GitHost:          "gitlab.example.com",
-						GitUser:          "edp-ci",
-						NameSshKeySecret: "gitlab-access-token",
+						GitProvider: codebaseApi.GitProviderGitlab,
+						GitHost:     "gitlab.example.com",
+						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-access-token"},
 					},
 				},
 				&corev1.Secret{
@@ -1185,7 +1184,8 @@ func TestPutProject_ServeRequest(t *testing.T) {
 						Namespace: defaultNs,
 					},
 					Data: map[string][]byte{
-						"token": []byte("fake-token"),
+						"token":    []byte("fake-token"),
+						"username": []byte("bot"),
 					},
 				},
 			},

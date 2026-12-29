@@ -141,7 +141,7 @@ func GetGitRepositoryContext(
 		return nil, fmt.Errorf("failed to get GitServer: %w", err)
 	}
 
-	if err := gitaccess.CheckGitHost(gitServer); err != nil {
+	if err := gitaccess.Check(gitServer); err != nil {
 		return nil, err
 	}
 

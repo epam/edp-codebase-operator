@@ -21,11 +21,11 @@ func init() {
 	allowedProtocols += ":file"
 }
 
-func requireBinary(t *testing.T, name string) {
+func requireGit(t *testing.T) {
 	t.Helper()
 
-	if _, err := exec.LookPath(name); err != nil {
-		t.Skipf("%s not on PATH", name)
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not on PATH")
 	}
 }
 
@@ -52,30 +52,8 @@ func newBareRemote(t *testing.T, branches ...string) (root, bare string) {
 	return root, bare
 }
 
-func TestSSHCommand_UserOverridesURLUser(t *testing.T) {
-	requireBinary(t, "ssh")
-
-	hostsDir := filepath.Join(t.TempDir(), "my certs")
-	t.Setenv("SSH_KNOWN_HOSTS", filepath.Join(hostsDir, "known_hosts"))
-
-	env, cleanup, err := NewCLIGitProvider(Config{SSHKey: testSSHKey(t), SSHUser: "gerrit"}).buildEnv("")
-	require.NoError(t, err)
-
-	defer cleanup()
-
-	for _, destination := range []string{"git@example.com", "example.com"} {
-		script := envMap(env)["GIT_SSH_COMMAND"] + " -G " + destination
-		out, err := exec.Command("sh", "-c", script).CombinedOutput() //nolint:gosec // test input
-		require.NoError(t, err, string(out))
-
-		assert.Contains(t, string(out), "\nuser gerrit\n", "destination %s", destination)
-		assert.Contains(t, string(out), "\nuserknownhostsfile "+filepath.Join(hostsDir, "known_hosts")+"\n")
-		assert.Contains(t, string(out), "\nglobalknownhostsfile "+os.DevNull+"\n")
-	}
-}
-
 func TestCLIGitProvider_Clone_EmptyRemote(t *testing.T) {
-	requireBinary(t, "git")
+	requireGit(t)
 
 	setCADefaults(t, nil, nil)
 
@@ -91,7 +69,7 @@ func TestCLIGitProvider_Clone_EmptyRemote(t *testing.T) {
 }
 
 func TestCLIGitProvider_Clone_RemoteHeadMissing(t *testing.T) {
-	requireBinary(t, "git")
+	requireGit(t)
 
 	setCADefaults(t, nil, nil)
 
@@ -107,7 +85,7 @@ func TestCLIGitProvider_Clone_RemoteHeadMissing(t *testing.T) {
 }
 
 func TestCLIGitProvider_Clone_KeepsOccupiedDestination(t *testing.T) {
-	requireBinary(t, "git")
+	requireGit(t)
 
 	setCADefaults(t, nil, nil)
 
@@ -124,7 +102,7 @@ func TestCLIGitProvider_Clone_KeepsOccupiedDestination(t *testing.T) {
 }
 
 func TestCLIGitProvider_Clone_IntoEmptyDirectory(t *testing.T) {
-	requireBinary(t, "git")
+	requireGit(t)
 
 	setCADefaults(t, nil, nil)
 
@@ -137,7 +115,7 @@ func TestCLIGitProvider_Clone_IntoEmptyDirectory(t *testing.T) {
 }
 
 func TestCLIGitProvider_Commit(t *testing.T) {
-	requireBinary(t, "git")
+	requireGit(t)
 
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "work")
@@ -181,7 +159,7 @@ func gitCount(t *testing.T, dir string) string {
 }
 
 func TestCLIGitProvider_Checkout(t *testing.T) {
-	requireBinary(t, "git")
+	requireGit(t)
 
 	setCADefaults(t, nil, nil)
 
@@ -209,7 +187,7 @@ func TestCLIGitProvider_Checkout(t *testing.T) {
 }
 
 func TestCLIGitProvider_Checkout_BranchLookupError(t *testing.T) {
-	requireBinary(t, "git")
+	requireGit(t)
 
 	exists, err := NewCLIGitProvider(Config{}).branchExists(context.Background(), t.TempDir(), "main")
 
@@ -218,7 +196,7 @@ func TestCLIGitProvider_Checkout_BranchLookupError(t *testing.T) {
 }
 
 func TestCLIGitProvider_CheckoutRemoteBranch_NoGuess(t *testing.T) {
-	requireBinary(t, "git")
+	requireGit(t)
 
 	setCADefaults(t, nil, nil)
 
@@ -241,7 +219,7 @@ func TestCLIGitProvider_CheckoutRemoteBranch_NoGuess(t *testing.T) {
 }
 
 func TestCLIGitProvider_Checkout_OptionLikeBranchName(t *testing.T) {
-	requireBinary(t, "git")
+	requireGit(t)
 
 	setCADefaults(t, nil, nil)
 
@@ -263,18 +241,18 @@ func TestCLIGitProvider_Checkout_OptionLikeBranchName(t *testing.T) {
 }
 
 func TestCLIGitProvider_originURL(t *testing.T) {
-	requireBinary(t, "git")
+	requireGit(t)
 
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "work")
 	p := NewCLIGitProvider(Config{})
 
 	require.NoError(t, p.Init(ctx, dir))
-	require.NoError(t, p.AddRemoteLink(ctx, dir, "ssh://git.example.com:29418/repo"))
+	require.NoError(t, p.AddRemoteLink(ctx, dir, "https://git.example.com:8443/repo"))
 
 	origin, err := p.originURL(ctx, dir)
 	require.NoError(t, err)
-	assert.Equal(t, "ssh://git.example.com:29418/repo", origin)
+	assert.Equal(t, "https://git.example.com:8443/repo", origin)
 
 	_, err = p.originURL(ctx, filepath.Join(t.TempDir(), "missing"))
 	require.Error(t, err)
@@ -404,7 +382,7 @@ func TestCLIGitProvider_exec_ExitCode(t *testing.T) {
 }
 
 func TestCLIGitProvider_Clone_LocalBranchesAndTags(t *testing.T) {
-	requireBinary(t, "git")
+	requireGit(t)
 
 	setCADefaults(t, nil, nil)
 
@@ -422,7 +400,7 @@ func TestCLIGitProvider_Clone_LocalBranchesAndTags(t *testing.T) {
 }
 
 func TestCLIGitProvider_Clone_RejectsExternalProtocols(t *testing.T) {
-	requireBinary(t, "git")
+	requireGit(t)
 
 	setCADefaults(t, nil, nil)
 
@@ -437,7 +415,7 @@ func TestCLIGitProvider_Clone_RejectsExternalProtocols(t *testing.T) {
 }
 
 func TestCLIGitProvider_Push_OptionLikeRefspec(t *testing.T) {
-	requireBinary(t, "git")
+	requireGit(t)
 
 	setCADefaults(t, nil, nil)
 
@@ -455,7 +433,7 @@ func TestCLIGitProvider_Push_OptionLikeRefspec(t *testing.T) {
 }
 
 func TestCLIGitProvider_Push_MissingOrigin(t *testing.T) {
-	requireBinary(t, "git")
+	requireGit(t)
 
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "work")
@@ -528,7 +506,7 @@ func TestCLIGitProvider_exec_SignalDeathKillsChildren(t *testing.T) {
 }
 
 func TestCLIGitProvider_Commit_DoesNotUseParentRepository(t *testing.T) {
-	requireBinary(t, "git")
+	requireGit(t)
 
 	ctx := context.Background()
 	parent := filepath.Join(t.TempDir(), "parent")
@@ -548,7 +526,7 @@ func TestCLIGitProvider_Commit_DoesNotUseParentRepository(t *testing.T) {
 }
 
 func TestCLIGitProvider_Commit_EmptyMessage(t *testing.T) {
-	requireBinary(t, "git")
+	requireGit(t)
 
 	ctx := context.Background()
 	dir := filepath.Join(t.TempDir(), "work")
@@ -573,7 +551,7 @@ func TestCLIGitProvider_exec_SignalDeathRemovesLocks(t *testing.T) {
 	assert.NoFileExists(t, index)
 }
 func TestCLIGitProvider_Push_DefaultsToAllBranches(t *testing.T) {
-	requireBinary(t, "git")
+	requireGit(t)
 
 	setCADefaults(t, nil, nil)
 
@@ -592,7 +570,7 @@ func TestCLIGitProvider_Push_DefaultsToAllBranches(t *testing.T) {
 }
 
 func TestCLIGitProvider_Push_Atomic(t *testing.T) {
-	requireBinary(t, "git")
+	requireGit(t)
 
 	setCADefaults(t, nil, nil)
 
@@ -616,7 +594,7 @@ func TestCLIGitProvider_Push_Atomic(t *testing.T) {
 }
 
 func TestCLIGitProvider_Push_RemoteWithoutAtomic(t *testing.T) {
-	requireBinary(t, "git")
+	requireGit(t)
 
 	setCADefaults(t, nil, nil)
 
@@ -675,7 +653,7 @@ func TestCLIGitProvider_exec_KillRemovesLocks(t *testing.T) {
 }
 
 func TestCLIGitProvider_Clone_FailureKeepsEmptyDestination(t *testing.T) {
-	requireBinary(t, "git")
+	requireGit(t)
 
 	setCADefaults(t, nil, nil)
 
@@ -702,9 +680,4 @@ func TestRepoDir(t *testing.T) {
 	assert.Empty(t, repoDir([]string{"clone", "-C", "/r"}), "-C after the subcommand is a subcommand option")
 	assert.Empty(t, repoDir([]string{"status"}))
 	assert.Empty(t, repoDir(nil))
-}
-
-func TestNormalizeKey(t *testing.T) {
-	assert.Equal(t, "a\nb\n", normalizeKey("\r\na\r\nb\r\n\r\n"))
-	assert.Equal(t, "a\nb\n", normalizeKey("a\nb"))
 }

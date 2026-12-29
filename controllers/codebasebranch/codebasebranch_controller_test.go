@@ -348,13 +348,18 @@ func TestReconcileCodebaseBranch_Reconcile_ShouldRequeueWithCodebaseNotReady(t *
 			Name:      "NewCodebase",
 			Namespace: "namespace",
 		},
+		Spec: codebaseApi.CodebaseSpec{GitServer: "gitlab"},
+	}
+	gs := &codebaseApi.GitServer{
+		ObjectMeta: metaV1.ObjectMeta{Name: "gitlab", Namespace: "namespace"},
+		Spec:       codebaseApi.GitServerSpec{SecretRef: &codebaseApi.GitServerSecretRef{Name: "gitlab-secret"}},
 	}
 
 	scheme := runtime.NewScheme()
-	scheme.AddKnownTypes(codebaseApi.GroupVersion, c, cb)
+	scheme.AddKnownTypes(codebaseApi.GroupVersion, c, cb, gs)
 	fakeCl := fake.NewClientBuilder().
 		WithScheme(scheme).
-		WithRuntimeObjects(c, cb).
+		WithRuntimeObjects(c, cb, gs).
 		WithStatusSubresource(cb).
 		Build()
 
@@ -709,6 +714,7 @@ func TestReconcileCodebaseBranch_Reconcile_ShouldSkipPipelinesForGitLab(t *testi
 		},
 		Spec: codebaseApi.GitServerSpec{
 			GitProvider: codebaseApi.GitProviderGithub,
+			SecretRef:   &codebaseApi.GitServerSecretRef{Name: "github-secret"},
 		},
 	}
 

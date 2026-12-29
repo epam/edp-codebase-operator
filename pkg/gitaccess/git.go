@@ -14,12 +14,12 @@ type git struct {
 }
 
 func (g *git) fresh(ctx context.Context) (gitproviderv2.Git, error) {
-	secret, err := g.access.readGitSecret(ctx)
+	config, err := g.access.gitConfig(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	return g.access.newGit(g.access.transport.gitConfig(secret)), nil
+	return g.access.newGit(config), nil
 }
 
 func (g *git) Clone(ctx context.Context, repoURL, destination string) error {

@@ -354,7 +354,7 @@ func TestCheckConnection_ConnectionFailure(t *testing.T) {
 		{
 			name: "answer is not HTTP",
 			handler: hijack(func(conn *tls.Conn, r *http.Request) {
-				_, _ = io.WriteString(conn, "SSH-2.0 "+r.Header.Get("PRIVATE-TOKEN")+"\r\n\r\n")
+				_, _ = io.WriteString(conn, "220 "+r.Header.Get("PRIVATE-TOKEN")+"\r\n\r\n")
 			}),
 			wantCause: "no valid HTTP answer",
 		},

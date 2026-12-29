@@ -47,28 +47,25 @@ func TestPutBranchInGit_ShouldBeExecutedSuccessfullyWithDefaultVersioning(t *tes
 		},
 	}
 
-	gitUser := "git-user"
 	gs := &codebaseApi.GitServer{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      "gitserver",
 			Namespace: "default",
 		},
 		Spec: codebaseApi.GitServerSpec{
-			NameSshKeySecret: "secret",
-			GitHost:          "git-host",
-			SshPort:          22,
-			GitUser:          gitUser,
+			SecretRef: &codebaseApi.GitServerSecretRef{Name: "secret"},
+			GitHost:   "git-host",
 		},
 	}
 
-	sshKey := "fake"
 	s := &coreV1.Secret{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      "secret",
 			Namespace: "default",
 		},
 		Data: map[string][]byte{
-			util.PrivateSShKeyName: []byte(sshKey),
+			util.GitServerSecretTokenField:    []byte("tkn"),
+			util.GitServerSecretUserNameField: []byte("bot"),
 		},
 	}
 
@@ -138,10 +135,8 @@ func TestPutBranchInGit_ShouldFailCreateRemoteBranch(t *testing.T) {
 			Namespace: fakeNamespace,
 		},
 		Spec: codebaseApi.GitServerSpec{
-			NameSshKeySecret: fakeName,
-			GitHost:          fakeName,
-			SshPort:          22,
-			GitUser:          fakeName,
+			SecretRef: &codebaseApi.GitServerSecretRef{Name: fakeName},
+			GitHost:   fakeName,
 		},
 	}
 
@@ -151,7 +146,8 @@ func TestPutBranchInGit_ShouldFailCreateRemoteBranch(t *testing.T) {
 			Namespace: fakeNamespace,
 		},
 		Data: map[string][]byte{
-			"keyName": []byte("fake"),
+			util.GitServerSecretTokenField:    []byte("tkn"),
+			util.GitServerSecretUserNameField: []byte("bot"),
 		},
 	}
 
@@ -250,11 +246,15 @@ func TestPutBranchInGit_ShouldThrowCodebaseBranchReconcileError(t *testing.T) {
 			CodebaseName: fakeName,
 		},
 	}
+	gs := &codebaseApi.GitServer{
+		ObjectMeta: metav1.ObjectMeta{Name: fakeName, Namespace: fakeNamespace},
+		Spec:       codebaseApi.GitServerSpec{SecretRef: &codebaseApi.GitServerSecretRef{Name: fakeName}},
+	}
 	scheme := runtime.NewScheme()
-	scheme.AddKnownTypes(metav1.SchemeGroupVersion, c, cb)
+	scheme.AddKnownTypes(metav1.SchemeGroupVersion, c, cb, gs)
 	fakeCl := fake.NewClientBuilder().
 		WithScheme(scheme).
-		WithRuntimeObjects(c, cb).
+		WithRuntimeObjects(c, cb, gs).
 		WithStatusSubresource(cb).
 		Build()
 
@@ -292,10 +292,8 @@ func TestPutBranchInGit_ShouldBeExecutedSuccessfullyWithEdpVersioning(t *testing
 			Namespace: fakeNamespace,
 		},
 		Spec: codebaseApi.GitServerSpec{
-			NameSshKeySecret: fakeName,
-			GitHost:          fakeName,
-			SshPort:          22,
-			GitUser:          fakeName,
+			SecretRef: &codebaseApi.GitServerSecretRef{Name: fakeName},
+			GitHost:   fakeName,
 		},
 	}
 
@@ -305,7 +303,8 @@ func TestPutBranchInGit_ShouldBeExecutedSuccessfullyWithEdpVersioning(t *testing
 			Namespace: fakeNamespace,
 		},
 		Data: map[string][]byte{
-			"keyName": []byte("fake"),
+			util.GitServerSecretTokenField:    []byte("tkn"),
+			util.GitServerSecretUserNameField: []byte("bot"),
 		},
 	}
 
@@ -432,10 +431,8 @@ func TestPutBranchInGit_SecretShouldNotBeFound(t *testing.T) {
 			Namespace: fakeNamespace,
 		},
 		Spec: codebaseApi.GitServerSpec{
-			NameSshKeySecret: fakeName,
-			GitHost:          fakeName,
-			SshPort:          22,
-			GitUser:          fakeName,
+			SecretRef: &codebaseApi.GitServerSecretRef{Name: fakeName},
+			GitHost:   fakeName,
 		},
 	}
 
@@ -492,7 +489,7 @@ func TestPutBranchInGit_SkipAlreadyCreated(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestPutBranchInGit_GitServerMode(t *testing.T) {
+func TestPutBranchInGit_GitServer(t *testing.T) {
 	tests := []struct {
 		name       string
 		spec       codebaseApi.GitServerSpec
@@ -501,7 +498,7 @@ func TestPutBranchInGit_GitServerMode(t *testing.T) {
 		wantErr    string
 	}{
 		{
-			name: "secretRef: HTTPS with the secret username and token, id_rsa ignored",
+			name: "secretRef: HTTPS with the secret username and token",
 			spec: codebaseApi.GitServerSpec{
 				GitProvider: codebaseApi.GitProviderGitlab,
 				GitHost:     "gitlab.example.com",
@@ -515,7 +512,7 @@ func TestPutBranchInGit_GitServerMode(t *testing.T) {
 			},
 		},
 		{
-			name: "gerrit with secretRef: HTTPS with the secret username and token, id_rsa ignored",
+			name: "gerrit with secretRef: HTTPS with the secret username and token",
 			spec: codebaseApi.GitServerSpec{
 				GitProvider: codebaseApi.GitProviderGerrit,
 				GitHost:     "gerrit.example.com",
@@ -529,19 +526,14 @@ func TestPutBranchInGit_GitServerMode(t *testing.T) {
 			},
 		},
 		{
-			name: "nameSshKeySecret: SSH with gitUser, port 22 without sshPort",
+			name: "legacy GitServer: no Git operation",
 			spec: codebaseApi.GitServerSpec{
 				GitProvider:      codebaseApi.GitProviderGitlab,
 				GitHost:          "gitlab.example.com",
-				GitUser:          "git",
 				HttpsPort:        443,
 				NameSshKeySecret: "secret",
 			},
-			wantURL: "git@gitlab.example.com:group/test-app.git",
-			wantConfig: gitproviderv2.Config{
-				SSHKey:  "ssh-key",
-				SSHUser: "git",
-			},
+			wantErr: "GitServer gitserver has no secretRef: set spec.secretRef.name, see the GitServer status",
 		},
 		{
 			name: "refused gitHost: no Git operation",
@@ -564,7 +556,8 @@ func TestPutBranchInGit_GitServerMode(t *testing.T) {
 					GitUrlPath:    "/group/test-app",
 					DefaultBranch: "main",
 				},
-				Status: codebaseApi.CodebaseStatus{Available: true},
+				// A Codebase on a refused GitServer is not available.
+				Status: codebaseApi.CodebaseStatus{Available: tt.wantErr == ""},
 			}
 			gs := &codebaseApi.GitServer{
 				ObjectMeta: metav1.ObjectMeta{Name: "gitserver", Namespace: "default"},
@@ -576,7 +569,6 @@ func TestPutBranchInGit_GitServerMode(t *testing.T) {
 					util.GitServerSecretTokenField:         []byte("tkn"),
 					util.GitServerSecretUserNameField:      []byte("bot"),
 					util.GitServerSecretWebhookSecretField: []byte("hook-secret"),
-					util.PrivateSShKeyName:                 []byte("ssh-key"),
 				},
 			}
 			cb := &codebaseApi.CodebaseBranch{

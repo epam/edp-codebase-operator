@@ -71,36 +71,19 @@ spec:
                 - bitbucket
                 type: string
               gitUser:
-                default: git
-                description: |-
-                  GitUser is a user name for git server.
-                  Not used with secretRef.
+                description: GitUser is not used, removed in 3.19.
                 type: string
               httpsPort:
                 format: int32
                 type: integer
               nameSshKeySecret:
-                description: |-
-                  NameSshKeySecret is the name of the Kubernetes secret containing Git repository credentials.
-                  Git operations use SSH only, with the user from gitUser.
-                  Not supported with gitProvider github and gerrit: use secretRef.
-                  Not read when secretRef is set.
-                  A GitServer needs secretRef or nameSshKeySecret: with neither, its status has an error.
-                  Required keys:
-                    - token: Git provider access token, used as the API token
-                    - id_rsa: SSH private key for Git operations
-                    - secretString: Webhook secret for validating webhook requests
-                  The operator verifies the server's host key against its ssh-known-hosts ConfigMap;
-                  hosts other than github.com, gitlab.com, bitbucket.org and ssh.bitbucket.org must be added there first.
-                example: my-git-credentials
-                minLength: 1
+                description: NameSshKeySecret is not used, removed in 3.19. Use secretRef.
                 type: string
               secretRef:
                 description: |-
                   SecretRef references the GitServer secret in the namespace of the GitServer.
-                  Git operations use HTTPS only; the id_rsa key is ignored.
-                  secretRef wins when nameSshKeySecret is also set.
-                  A GitServer needs secretRef or nameSshKeySecret: with neither, its status has an error.
+                  Git operations use HTTPS only.
+                  A GitServer needs secretRef: without it, its status has an error that gives the correction.
                   Required keys:
                     - token: Git provider access token, used as the HTTPS Git password and the API token
                     - username: Git user for HTTPS
@@ -118,10 +101,7 @@ spec:
                   tls verification.
                 type: boolean
               sshPort:
-                description: |-
-                  SshPort is the SSH port of the git server.
-                  Not used with secretRef.
-                  Default with nameSshKeySecret for gitlab and bitbucket: 22.
+                description: SshPort is not used, removed in 3.19.
                 format: int32
                 type: integer
               tektonDisabled:

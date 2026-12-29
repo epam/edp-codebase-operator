@@ -53,11 +53,11 @@ func TestReconcileGitServer_Reconcile_RefusedGitHost(t *testing.T) {
 		}
 
 		for _, provider := range providers {
-			for field, gs := range map[string]*codebaseApi.GitServer{
-				"secretRef":        secretRefGitServer(provider),
-				"nameSshKeySecret": sshKeyGitServer(provider),
+			for form, gs := range map[string]*codebaseApi.GitServer{
+				"secretRef": secretRefGitServer(provider),
+				"legacy":    legacyGitServer(provider),
 			} {
-				t.Run(tt.name+": "+provider+" with "+field, func(t *testing.T) {
+				t.Run(tt.name+": "+provider+", "+form, func(t *testing.T) {
 					t.Parallel()
 
 					var requests atomic.Int32
@@ -71,7 +71,7 @@ func TestReconcileGitServer_Reconcile_RefusedGitHost(t *testing.T) {
 					gs.Status.Connected = true
 
 					secret := gitSecret(map[string]string{
-						"token": checkToken, "username": "bot", "secretString": "s", "id_rsa": testKey,
+						"token": checkToken, "username": "bot", "secretString": "s",
 					})
 					cl := newGitServerClient(t, gs, secret)
 

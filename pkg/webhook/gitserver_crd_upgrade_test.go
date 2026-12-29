@@ -120,4 +120,14 @@ var _ = Describe("GitServer CRD upgrade from 3.17", Ordered, func() {
 
 		writeStatus(codebaseApi.GitServerStatus{Status: "failed", Error: "status after the move"})
 	})
+
+	It("accepts the GitServer of the 3.17 chart after the move", func() {
+		want := get().Spec
+		want.SecretRef = nil
+		patch := client.RawPatch(types.MergePatchType, []byte(
+			`{"spec":{"secretRef":null,"nameSshKeySecret":"git-secret","gitUser":"legacy-user","sshPort":22}}`))
+
+		Expect(upgradeClient.Patch(ctx, get(), patch)).To(Succeed())
+		Expect(get().Spec).To(Equal(want))
+	})
 })

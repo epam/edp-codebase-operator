@@ -178,7 +178,7 @@ func (h *PutProject) createProject(
 		}
 	}
 
-	batched := pushesInBatches(codebase, repoContext)
+	batched := pushesInBatches(codebase)
 	inProgressStatus := util.ProjectPushInProgressStatus
 
 	if batched {
@@ -294,16 +294,13 @@ func (h *PutProject) adoptPushedProject(
 	return true, nil
 }
 
-// A batched push in progress stays batched after a switch to nameSshKeySecret: a single push
-// leaves the temporary branches on the remote and fails when a remote branch is ahead.
-func pushesInBatches(codebase *codebaseApi.Codebase, repoContext *GitRepositoryContext) bool {
+func pushesInBatches(codebase *codebaseApi.Codebase) bool {
+	// With another status, a retry takes the partial default branch for a complete push.
 	if codebase.Status.Git == util.ProjectBatchedPushInProgressStatus {
 		return true
 	}
 
-	return codebase.Spec.Strategy == codebaseApi.Clone &&
-		!codebase.Spec.EmptyProject &&
-		repoContext.Access.Mode() == codebaseApi.GitServerModeHTTPS
+	return codebase.Spec.Strategy == codebaseApi.Clone && !codebase.Spec.EmptyProject
 }
 
 func (h *PutProject) replaceDefaultBranch(
