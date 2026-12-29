@@ -144,7 +144,11 @@ func (c *Checker) checkCodebaseBranches(
 	}
 
 	access := gitaccess.NewResolver(c.client, c.gitClientFactory).Resolve(gitServer)
-	repoURL := access.RepositoryURL(codebase.Spec.GetProjectID())
+
+	repoURL, err := access.RepositoryURL(codebase.Spec.GetProjectID())
+	if err != nil {
+		return err
+	}
 
 	// A failed listing means the repository state is unknown; branches are marked stale
 	// only on a successful listing that lacks them, never on connectivity/auth errors.

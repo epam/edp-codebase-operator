@@ -49,8 +49,7 @@ func secretRefGitLabServer() *codebaseApi.GitServer {
 		ObjectMeta: metav1.ObjectMeta{Name: "gitlab", Namespace: modeTestNamespace},
 		Spec: codebaseApi.GitServerSpec{
 			GitProvider: codebaseApi.GitProviderGitlab,
-			GitHost:     "gitlab.example.com",
-			HttpsPort:   443,
+			URL:         "https://gitlab.example.com",
 			SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-secret"},
 		},
 	}
@@ -127,13 +126,13 @@ func TestPutProject_ServeRequest_SecretRef(t *testing.T) {
 	}
 
 	api := mocks.NewMockGitProjectProvider(t)
-	api.EXPECT().ProjectExists(testify.Anything, "https://gitlab.example.com:443", "tkn", "group/test-app").
+	api.EXPECT().ProjectExists(testify.Anything, "https://gitlab.example.com", "tkn", "group/test-app").
 		Return(false, nil)
 	api.EXPECT().
-		CreateProject(testify.Anything, "https://gitlab.example.com:443", "tkn", "group/test-app", testify.Anything).
+		CreateProject(testify.Anything, "https://gitlab.example.com", "tkn", "group/test-app", testify.Anything).
 		Return(nil)
 	api.EXPECT().
-		SetDefaultBranch(testify.Anything, "https://gitlab.example.com:443", "tkn", "group/test-app", "main").
+		SetDefaultBranch(testify.Anything, "https://gitlab.example.com", "tkn", "group/test-app", "main").
 		Return(nil)
 
 	var apiTokens []string
@@ -161,8 +160,27 @@ func TestPutProject_ServeRequest_SecretRef(t *testing.T) {
 	assert.Equal(t, util.ProjectPushedStatus, got.Status.Git)
 }
 
-func TestCodebaseChain_LegacyGitServer(t *testing.T) {
-	const wantErr = "GitServer gitlab has no secretRef: set spec.secretRef.name, see the GitServer status"
+func TestCodebaseChain_RefusedGitServer(t *testing.T) {
+	noURL := secretRefGitLabServer()
+	noURL.Spec.URL = ""
+
+	gitServers := []struct {
+		name      string
+		gitServer *codebaseApi.GitServer
+		wantErr   string
+	}{
+		{
+			name:      "legacy",
+			gitServer: legacyGitLabServer(),
+			wantErr:   "GitServer gitlab has no secretRef: set spec.secretRef.name, see the GitServer status",
+		},
+		{
+			name:      "no url",
+			gitServer: noURL,
+			wantErr: "GitServer gitlab has no url: set spec.url, " +
+				"for example https://git.example.com or https://git.example.com:8443",
+		},
+	}
 
 	type handler interface {
 		ServeRequest(ctx context.Context, codebase *codebaseApi.Codebase) error
@@ -197,40 +215,78 @@ func TestCodebaseChain_LegacyGitServer(t *testing.T) {
 	}
 
 	for name, tt := range tests {
-		t.Run(name, func(t *testing.T) {
-			t.Setenv(util.WorkDirEnv, t.TempDir())
+		for _, server := range gitServers {
+			t.Run(name+": "+server.name, func(t *testing.T) {
+				t.Setenv(util.WorkDirEnv, t.TempDir())
 
-			codebase := &codebaseApi.Codebase{
-				ObjectMeta: metav1.ObjectMeta{Name: "test-app", Namespace: modeTestNamespace},
-				Spec: codebaseApi.CodebaseSpec{
-					Strategy:      codebaseApi.Create,
-					GitServer:     "gitlab",
-					GitUrlPath:    "/group/test-app",
-					DefaultBranch: "main",
-					CiTool:        tt.ciTool,
-				},
-			}
+				codebase := &codebaseApi.Codebase{
+					ObjectMeta: metav1.ObjectMeta{Name: "test-app", Namespace: modeTestNamespace},
+					Spec: codebaseApi.CodebaseSpec{
+						Strategy:      codebaseApi.Create,
+						GitServer:     "gitlab",
+						GitUrlPath:    "/group/test-app",
+						DefaultBranch: "main",
+						CiTool:        tt.ciTool,
+					},
+				}
 
-			k8sClient := fake.NewClientBuilder().
-				WithScheme(modeTestScheme(t)).
-				WithObjects(codebase, legacyGitLabServer(), fullGitServerSecret("gitlab-secret")).
-				WithStatusSubresource(codebase).
-				Build()
+				k8sClient := fake.NewClientBuilder().
+					WithScheme(modeTestScheme(t)).
+					WithObjects(codebase, server.gitServer.DeepCopy(), fullGitServerSecret("gitlab-secret")).
+					WithStatusSubresource(codebase).
+					Build()
 
-			err := tt.handler(k8sClient).ServeRequest(ctrl.LoggerInto(context.Background(), logr.Discard()), codebase)
+				err := tt.handler(k8sClient).ServeRequest(ctrl.LoggerInto(context.Background(), logr.Discard()), codebase)
 
-			require.ErrorContains(t, err, wantErr)
-			assert.Contains(t, codebase.Status.DetailedMessage, wantErr)
-			assert.Equal(t, util.StatusFailed, codebase.Status.Status)
-		})
+				require.ErrorContains(t, err, server.wantErr)
+				assert.Contains(t, codebase.Status.DetailedMessage, server.wantErr)
+				assert.Equal(t, util.StatusFailed, codebase.Status.Status)
+			})
+		}
 	}
 }
 
-func TestPrepareGitRepository_RefusedGitHostNotPrinted(t *testing.T) {
+func TestDeleteWebHook_ServeRequest_RefusedURL(t *testing.T) {
+	gitServer := secretRefGitLabServer()
+	gitServer.Spec.URL = "https://bot:s3cret@gitlab.example.com"
+
+	codebase := &codebaseApi.Codebase{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-app", Namespace: modeTestNamespace},
+		Spec: codebaseApi.CodebaseSpec{
+			GitServer:  gitServer.Name,
+			GitUrlPath: "/group/test-app",
+			CiTool:     util.CITekton,
+		},
+		Status: codebaseApi.CodebaseStatus{WebHookRef: "1"},
+	}
+
+	k8sClient := fake.NewClientBuilder().
+		WithScheme(modeTestScheme(t)).
+		WithObjects(gitServer, fullGitServerSecret("gitlab-secret")).
+		Build()
+
+	restyClient := resty.New()
+	httpmock.ActivateNonDefault(restyClient.GetClient())
+
+	defer httpmock.DeactivateAndReset()
+
+	var logs strings.Builder
+
+	logger := funcr.New(func(prefix, args string) { fmt.Fprintln(&logs, prefix, args) }, funcr.Options{})
+
+	require.NoError(t, NewDeleteWebHook(k8sClient, restyClient, logger).
+		ServeRequest(ctrl.LoggerInto(context.Background(), logger), codebase))
+
+	assert.Contains(t, logs.String(), "GitServer gitlab: spec.url must be https://host")
+	assert.NotContains(t, logs.String(), "s3cret")
+	assert.Zero(t, httpmock.GetTotalCallCount())
+}
+
+func TestPrepareGitRepository_RefusedURLNotPrinted(t *testing.T) {
 	t.Setenv(util.WorkDirEnv, t.TempDir())
 
 	gitServer := secretRefGitLabServer()
-	gitServer.Spec.GitHost = "http://bot:s3cret@gitlab.example.com"
+	gitServer.Spec.URL = "https://bot:s3cret@gitlab.example.com"
 
 	codebase := &codebaseApi.Codebase{
 		ObjectMeta: metav1.ObjectMeta{Name: "test-app", Namespace: modeTestNamespace},
@@ -250,8 +306,7 @@ func TestPrepareGitRepository_RefusedGitHostNotPrinted(t *testing.T) {
 		ctrl.LoggerInto(context.Background(), logger), k8sClient, codebase, gitproviderv2.NewGitProviderFactory)
 
 	assert.NotContains(t, logs.String(), "s3cret")
-	require.EqualError(t, err,
-		"GitServer gitlab: spec.gitHost must be a host name, without a scheme, a path or credentials")
+	require.EqualError(t, err, gitServer.CheckURL().Error())
 }
 
 func TestPutWebHook_ServeRequest_SecretRef(t *testing.T) {
@@ -278,7 +333,7 @@ func TestPutWebHook_ServeRequest_SecretRef(t *testing.T) {
 		WithStatusSubresource(codebase).
 		Build()
 
-	hooks := regexp.MustCompile(`^https://gitlab\.example\.com:443/api/v4/projects/.+/hooks$`)
+	hooks := regexp.MustCompile(`^https://gitlab\.example\.com/api/v4/projects/.+/hooks$`)
 
 	httpmock.RegisterRegexpResponder(http.MethodGet, hooks, httpmock.NewStringResponder(http.StatusOK, "[]"))
 

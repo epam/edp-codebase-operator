@@ -41,7 +41,7 @@ func TestPutGitLabCIConfig_ServeRequest(t *testing.T) {
 		},
 		Spec: codebaseApi.GitServerSpec{
 			GitProvider: codebaseApi.GitProviderGitlab,
-			GitHost:     "gitlab.com",
+			URL:         "https://gitlab.com",
 			SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-secret"},
 		},
 	}

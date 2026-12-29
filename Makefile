@@ -89,6 +89,14 @@ test: fmt vet setup-envtest
 	KUBEBUILDER_ASSETS="$(shell $(ENVTEST) use $(ENVTEST_K8S_VERSION) --bin-dir $(LOCALBIN) -p path)" \
 	KUBECONFIG=${CURRENT_DIR}/hack/kubecfg-stub.yaml go test ./... -coverprofile=coverage.out
 
+.PHONY: test-crd
+test-crd: envtest ## Run the CRD tests on each version of ENVTEST_CRD_K8S_VERSIONS. Downloads the missing envtest binaries.
+	@set -e; for version in $(ENVTEST_CRD_K8S_VERSIONS); do \
+		assets="$$($(ENVTEST) use $$version --bin-dir $(LOCALBIN) -p path)"; \
+		echo "CRD tests on Kubernetes $$version: $$assets"; \
+		KUBEBUILDER_ASSETS="$$assets" go test -count=1 ./pkg/webhook/...; \
+	done
+
 .PHONY: fmt
 fmt:  ## Run go fmt
 	go fmt ./...
@@ -149,6 +157,7 @@ CONTROLLER_TOOLS_VERSION ?= v0.18.0
 gomod-version = $(shell awk -v m='$(1)' '$$1 == m {print $$2; exit} $$1 == "require" && $$2 == m {print $$3; exit}' go.mod)
 ENVTEST_VERSION ?= $(shell echo '$(call gomod-version,sigs.k8s.io/controller-runtime)' | awk -F'[v.]' '{printf "release-%d.%d", $$2, $$3}')
 ENVTEST_K8S_VERSION ?= $(shell echo '$(call gomod-version,k8s.io/api)' | awk -F'[v.]' '{printf "1.%d", $$3}')
+ENVTEST_CRD_K8S_VERSIONS ?= 1.34 1.36
 GOLANGCI_LINT_VERSION ?= v2.15.0
 MOCKERY_VERSION ?= v3.6.2
 HELMDOCS_VERSION ?= v1.14.2

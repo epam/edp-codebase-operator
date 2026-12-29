@@ -9,7 +9,6 @@ import (
 
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
 	"github.com/epam/edp-codebase-operator/v2/pkg/redirect"
-	"github.com/epam/edp-codebase-operator/v2/pkg/util"
 )
 
 // GitWebHookProvider is an interface for Git web hook provider.
@@ -121,36 +120,6 @@ func guardRedirects(restyClient *resty.Client) {
 	if _, guarded := transport.(*redirect.Guard); !guarded {
 		restyClient.SetTransport(&redirect.Guard{Base: transport})
 	}
-}
-
-func GetGitProviderAPIURL(gitServer *codebaseApi.GitServer) string {
-	if gitServer.Spec.GitProvider == codebaseApi.GitProviderBitbucket {
-		return "https://api.bitbucket.org/2.0"
-	}
-
-	url := util.GetHostWithProtocol(gitServer.Spec.GitHost)
-	port := gitServer.Spec.HttpsPort
-
-	if gitServer.Spec.GitProvider == codebaseApi.GitProviderGithub {
-		// GitHub API url is different for enterprise and other versions
-		// see:
-		// https://docs.github.com/en/get-started/learning-about-github/about-versions-of-github-docs#github-enterprise-server
-		if url == "https://github.com" {
-			return "https://api.github.com"
-		}
-
-		if port != 0 && port != 443 {
-			url = fmt.Sprintf("%s:%d", url, port)
-		}
-
-		return url + "/api/v3"
-	}
-
-	if port != 0 {
-		url = fmt.Sprintf("%s:%d", url, port)
-	}
-
-	return url
 }
 
 func parseProjectID(projectID string) (owner, repo string, err error) {

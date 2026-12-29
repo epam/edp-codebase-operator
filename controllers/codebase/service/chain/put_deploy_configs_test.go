@@ -61,8 +61,7 @@ func TestPutDeployConfigs_ShouldPass(t *testing.T) {
 		},
 		Spec: codebaseApi.GitServerSpec{
 			SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gerrit-secret"},
-			GitHost:     fakeName,
-			HttpsPort:   443,
+			URL:         "https://" + fakeName,
 			GitProvider: codebaseApi.GitProviderGerrit,
 		},
 	}

@@ -242,7 +242,7 @@ func TestGetProjectUrl_ShouldPass(t *testing.T) {
 			Namespace: fakeNamespace,
 		},
 		Spec: codebaseApi.GitServerSpec{
-			GitHost: fakeName,
+			URL: "https://git.example.com:8443",
 		},
 	}
 
@@ -251,9 +251,30 @@ func TestGetProjectUrl_ShouldPass(t *testing.T) {
 
 	fakeCl := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(c, gs).Build()
 
-	url, err := getProjectUrl(fakeCl, &c.Spec, fakeNamespace)
+	url, err := getProjectUrl(context.Background(), fakeCl, &c.Spec, fakeNamespace)
 	assert.NoError(t, err)
-	assert.Equal(t, url, "https://fake-name/fake/repo.git")
+	assert.Equal(t, "https://git.example.com:8443/fake/repo.git", url)
+}
+
+func TestGetProjectUrl_RefusedURL(t *testing.T) {
+	gs := &codebaseApi.GitServer{
+		ObjectMeta: metaV1.ObjectMeta{Name: fakeName, Namespace: fakeNamespace},
+		Spec:       codebaseApi.GitServerSpec{URL: "https://bot:s3cret@git.example.com"},
+	}
+
+	scheme := runtime.NewScheme()
+	require.NoError(t, codebaseApi.AddToScheme(scheme))
+
+	fakeCl := fake.NewClientBuilder().WithScheme(scheme).WithObjects(gs).Build()
+
+	url, err := getProjectUrl(context.Background(), fakeCl, &codebaseApi.CodebaseSpec{
+		Strategy:   codebaseApi.Import,
+		GitUrlPath: "/fake/repo.git",
+		GitServer:  fakeName,
+	}, fakeNamespace)
+
+	require.EqualError(t, err, gs.CheckURL().Error())
+	assert.Empty(t, url)
 }
 
 func TestGetProjectUrl_ShouldFailToGetGitServer(t *testing.T) {
@@ -271,7 +292,7 @@ func TestGetProjectUrl_ShouldFailToGetGitServer(t *testing.T) {
 
 	fakeCl := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(c).Build()
 
-	url, err := getProjectUrl(fakeCl, &c.Spec, fakeNamespace)
+	url, err := getProjectUrl(context.Background(), fakeCl, &c.Spec, fakeNamespace)
 	assert.Error(t, err)
 	assert.Empty(t, url)
 
@@ -291,7 +312,7 @@ func TestGetProjectUrl_ShouldFailWithUnsupportedStrategy(t *testing.T) {
 
 	fakeCl := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(c).Build()
 
-	url, err := getProjectUrl(fakeCl, &c.Spec, fakeNamespace)
+	url, err := getProjectUrl(context.Background(), fakeCl, &c.Spec, fakeNamespace)
 	assert.Error(t, err)
 	assert.Empty(t, url)
 
@@ -333,7 +354,7 @@ func TestGetProjectUrl_CloneSourceURLWithAtSign(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := getProjectUrl(nil, &codebaseApi.CodebaseSpec{
+			got, err := getProjectUrl(context.Background(), nil, &codebaseApi.CodebaseSpec{
 				Strategy:   codebaseApi.Clone,
 				Repository: &codebaseApi.Repository{Url: tt.url},
 			}, fakeNamespace)

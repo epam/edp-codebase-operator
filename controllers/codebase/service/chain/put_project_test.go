@@ -181,7 +181,7 @@ func TestPutProject_ServeRequest(t *testing.T) {
 					},
 					Spec: codebaseApi.GitServerSpec{
 						GitProvider: codebaseApi.GitProviderGitlab,
-						GitHost:     "gitlab.example.com",
+						URL:         "https://gitlab.example.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-access-token"},
 					},
 				},
@@ -254,7 +254,7 @@ func TestPutProject_ServeRequest(t *testing.T) {
 					},
 					Spec: codebaseApi.GitServerSpec{
 						GitProvider: codebaseApi.GitProviderGithub,
-						GitHost:     "github.com",
+						URL:         "https://github.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "github-access-token"},
 					},
 				},
@@ -328,7 +328,7 @@ func TestPutProject_ServeRequest(t *testing.T) {
 					},
 					Spec: codebaseApi.GitServerSpec{
 						GitProvider: codebaseApi.GitProviderGitlab,
-						GitHost:     "gitlab.example.com",
+						URL:         "https://gitlab.example.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-access-token"},
 					},
 				},
@@ -402,7 +402,7 @@ func TestPutProject_ServeRequest(t *testing.T) {
 					},
 					Spec: codebaseApi.GitServerSpec{
 						GitProvider: codebaseApi.GitProviderGitlab,
-						GitHost:     "gitlab.example.com",
+						URL:         "https://gitlab.example.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-access-token"},
 					},
 				},
@@ -470,7 +470,7 @@ func TestPutProject_ServeRequest(t *testing.T) {
 					},
 					Spec: codebaseApi.GitServerSpec{
 						GitProvider: codebaseApi.GitProviderGithub,
-						GitHost:     "github.com",
+						URL:         "https://github.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "github-access-token"},
 					},
 				},
@@ -540,7 +540,7 @@ func TestPutProject_ServeRequest(t *testing.T) {
 					},
 					Spec: codebaseApi.GitServerSpec{
 						GitProvider: codebaseApi.GitProviderGitlab,
-						GitHost:     "gitlab.example.com",
+						URL:         "https://gitlab.example.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-access-token"},
 					},
 				},
@@ -613,7 +613,7 @@ func TestPutProject_ServeRequest(t *testing.T) {
 					},
 					Spec: codebaseApi.GitServerSpec{
 						GitProvider: codebaseApi.GitProviderGithub,
-						GitHost:     "github.com",
+						URL:         "https://github.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "github-access-token"},
 					},
 				},
@@ -687,7 +687,7 @@ func TestPutProject_ServeRequest(t *testing.T) {
 					},
 					Spec: codebaseApi.GitServerSpec{
 						GitProvider: codebaseApi.GitProviderGitlab,
-						GitHost:     "gitlab.example.com",
+						URL:         "https://gitlab.example.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-access-token"},
 					},
 				},
@@ -763,7 +763,7 @@ func TestPutProject_ServeRequest(t *testing.T) {
 					},
 					Spec: codebaseApi.GitServerSpec{
 						GitProvider: codebaseApi.GitProviderGithub,
-						GitHost:     "github.com",
+						URL:         "https://github.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "github-access-token"},
 					},
 				},
@@ -823,7 +823,7 @@ func TestPutProject_ServeRequest(t *testing.T) {
 					},
 					Spec: codebaseApi.GitServerSpec{
 						GitProvider: codebaseApi.GitProviderGitlab,
-						GitHost:     "gitlab.example.com",
+						URL:         "https://gitlab.example.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-access-token"},
 					},
 				},
@@ -882,7 +882,7 @@ func TestPutProject_ServeRequest(t *testing.T) {
 					},
 					Spec: codebaseApi.GitServerSpec{
 						GitProvider: codebaseApi.GitProviderGitlab,
-						GitHost:     "gitlab.example.com",
+						URL:         "https://gitlab.example.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-access-token"},
 					},
 				},
@@ -956,7 +956,7 @@ func TestPutProject_ServeRequest(t *testing.T) {
 					},
 					Spec: codebaseApi.GitServerSpec{
 						GitProvider: codebaseApi.GitProviderGitlab,
-						GitHost:     "gitlab.example.com",
+						URL:         "https://gitlab.example.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-access-token"},
 					},
 				},
@@ -1032,7 +1032,7 @@ func TestPutProject_ServeRequest(t *testing.T) {
 					},
 					Spec: codebaseApi.GitServerSpec{
 						GitProvider: codebaseApi.GitProviderGitlab,
-						GitHost:     "gitlab.example.com",
+						URL:         "https://gitlab.example.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-access-token"},
 					},
 				},
@@ -1100,7 +1100,7 @@ func TestPutProject_ServeRequest(t *testing.T) {
 					},
 					Spec: codebaseApi.GitServerSpec{
 						GitProvider: codebaseApi.GitProviderGitlab,
-						GitHost:     "gitlab.example.com",
+						URL:         "https://gitlab.example.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-access-token"},
 					},
 				},
@@ -1174,7 +1174,7 @@ func TestPutProject_ServeRequest(t *testing.T) {
 					},
 					Spec: codebaseApi.GitServerSpec{
 						GitProvider: codebaseApi.GitProviderGitlab,
-						GitHost:     "gitlab.example.com",
+						URL:         "https://gitlab.example.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-access-token"},
 					},
 				},

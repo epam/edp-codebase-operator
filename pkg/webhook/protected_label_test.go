@@ -76,7 +76,7 @@ func TestProtectedLabelValidationWebhook_ValidateDelete(t *testing.T) {
 						Labels: map[string]string{protectedLabel: deleteOperation},
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost: "test-git-host",
+						URL: "https://test-git-host",
 					},
 				},
 			},
@@ -90,7 +90,7 @@ func TestProtectedLabelValidationWebhook_ValidateDelete(t *testing.T) {
 			args: args{
 				obj: &codebaseApi.GitServer{
 					Spec: codebaseApi.GitServerSpec{
-						GitHost: "test-git-host",
+						URL: "https://test-git-host",
 					},
 				},
 			},

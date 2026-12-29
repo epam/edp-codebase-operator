@@ -75,8 +75,7 @@ func TestDeleteWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-git-server",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:     "fake.gitlab.com",
-						HttpsPort:   443,
+						URL:         "https://fake.gitlab.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "test-secret"},
 						GitProvider: provider,
 					},
@@ -146,8 +145,7 @@ func TestDeleteWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-git-server",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:     "fake.gitlab.com",
-						HttpsPort:   443,
+						URL:         "https://fake.gitlab.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "test-secret"},
 						GitProvider: codebaseApi.GitProviderGitlab,
 					},
@@ -191,8 +189,7 @@ func TestDeleteWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-git-server",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:     "fake.gitlab.com",
-						HttpsPort:   443,
+						URL:         "https://fake.gitlab.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "test-secret"},
 						GitProvider: codebaseApi.GitProviderGerrit,
 					},
@@ -232,8 +229,7 @@ func TestDeleteWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-git-server",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:     "fake.gitlab.com",
-						HttpsPort:   443,
+						URL:         "https://fake.gitlab.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "test-secret"},
 						GitProvider: codebaseApi.GitProviderGitlab,
 					},
@@ -274,8 +270,7 @@ func TestDeleteWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-git-server",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:     "fake.gitlab.com",
-						HttpsPort:   443,
+						URL:         "https://fake.gitlab.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "test-secret"},
 						GitProvider: codebaseApi.GitProviderGitlab,
 					},
@@ -314,8 +309,7 @@ func TestDeleteWebHook_ServeRequest(t *testing.T) {
 						Name:      "test-git-server",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:     "fake.gitlab.com",
-						HttpsPort:   443,
+						URL:         "https://fake.gitlab.com",
 						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "test-secret"},
 						GitProvider: codebaseApi.GitProviderGitlab,
 					},

@@ -64,7 +64,8 @@ var _ = Describe("GitServer CRD upgrade from 3.17", Ordered, func() {
 		Expect(err).NotTo(HaveOccurred())
 
 		legacy := newGitServer(map[string]any{
-			"gitProvider": "gitlab", "nameSshKeySecret": "git-secret", "gitUser": "legacy-user", "sshPort": int64(22),
+			"gitProvider": "gitlab", "gitHost": "git.example.com", "httpsPort": int64(8443),
+			"nameSshKeySecret": "git-secret", "gitUser": "legacy-user", "sshPort": int64(22),
 		})
 		legacy.SetName(key.Name)
 		Expect(upgradeClient.Create(ctx, legacy)).To(Succeed())
@@ -80,9 +81,11 @@ var _ = Describe("GitServer CRD upgrade from 3.17", Ordered, func() {
 		Expect(err).NotTo(HaveOccurred())
 
 		// The API server serves the new schema some time after the CRD update.
-		// The 3.17 schema refuses a GitServer without nameSshKeySecret.
+		// The 3.17 schema refuses a GitServer without gitHost, httpsPort and nameSshKeySecret.
 		Eventually(func() error {
-			probe := newGitServer(map[string]any{"secretRef": map[string]any{"name": "git-secret"}})
+			probe := newGitServer(map[string]any{
+				"url": "https://git.example.com", "secretRef": map[string]any{"name": "git-secret"},
+			})
 
 			return upgradeClient.Create(ctx, probe, client.DryRunAll)
 		}).WithTimeout(30 * time.Second).WithPolling(200 * time.Millisecond).Should(Succeed())
@@ -92,6 +95,9 @@ var _ = Describe("GitServer CRD upgrade from 3.17", Ordered, func() {
 		gitServer := get()
 
 		Expect(gitServer.Spec.GitProvider).To(Equal(codebaseApi.GitProviderGitlab))
+		Expect(gitServer.Spec.URL).To(BeEmpty())
+		Expect(gitServer.Spec.GitHost).To(Equal("git.example.com"))
+		Expect(gitServer.Spec.HttpsPort).To(Equal(int32(8443)))
 		Expect(gitServer.Spec.NameSshKeySecret).To(Equal("git-secret"))
 		Expect(gitServer.Spec.GitUser).To(Equal("legacy-user"))
 		Expect(gitServer.Spec.SshPort).To(Equal(int32(22)))
@@ -110,10 +116,12 @@ var _ = Describe("GitServer CRD upgrade from 3.17", Ordered, func() {
 		Expect(get().Labels).To(HaveKeyWithValue("team", "platform"))
 	})
 
-	It("accepts the patch that only adds secretRef, and a status write after it", func() {
+	It("accepts the patch that only adds url and secretRef, and a status write after it", func() {
 		want := get().Spec
+		want.URL = "https://git.example.com:8443"
 		want.SecretRef = &codebaseApi.GitServerSecretRef{Name: "git-secret"}
-		patch := client.RawPatch(types.MergePatchType, []byte(`{"spec":{"secretRef":{"name":"git-secret"}}}`))
+		patch := client.RawPatch(types.MergePatchType, []byte(
+			`{"spec":{"url":"https://git.example.com:8443","secretRef":{"name":"git-secret"}}}`))
 
 		Expect(upgradeClient.Patch(ctx, get(), patch)).To(Succeed())
 		Expect(get().Spec).To(Equal(want))
@@ -123,9 +131,10 @@ var _ = Describe("GitServer CRD upgrade from 3.17", Ordered, func() {
 
 	It("accepts the GitServer of the 3.17 chart after the move", func() {
 		want := get().Spec
+		want.URL = ""
 		want.SecretRef = nil
 		patch := client.RawPatch(types.MergePatchType, []byte(
-			`{"spec":{"secretRef":null,"nameSshKeySecret":"git-secret","gitUser":"legacy-user","sshPort":22}}`))
+			`{"spec":{"url":null,"secretRef":null,"nameSshKeySecret":"git-secret","gitUser":"legacy-user","sshPort":22}}`))
 
 		Expect(upgradeClient.Patch(ctx, get(), patch)).To(Succeed())
 		Expect(get().Spec).To(Equal(want))

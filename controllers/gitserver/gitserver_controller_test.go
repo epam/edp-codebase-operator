@@ -83,7 +83,7 @@ func TestReconcileGitServer_Reconcile_ShouldFailToGetSecret(t *testing.T) {
 			Namespace: "namespace",
 		},
 		Spec: codebaseApi.GitServerSpec{
-			GitHost:   "g-host",
+			URL:       "https://g-host",
 			SecretRef: &codebaseApi.GitServerSecretRef{Name: "absent-secret"},
 		},
 	}
@@ -126,7 +126,7 @@ func TestReconcileGitServer_UpdateStatus_ShouldPassWithSuccess(t *testing.T) {
 			Namespace: "namespace",
 		},
 		Spec: codebaseApi.GitServerSpec{
-			GitHost: "g-host",
+			URL: "https://g-host",
 		},
 	}
 	scheme := runtime.NewScheme()
@@ -159,7 +159,7 @@ func TestReconcileGitServer_UpdateStatus_Failure(t *testing.T) {
 			Namespace: "namespace",
 		},
 		Spec: codebaseApi.GitServerSpec{
-			GitHost: "g-host",
+			URL: "https://g-host",
 		},
 	}
 	scheme := runtime.NewScheme()
@@ -249,17 +249,16 @@ func newGitServerClient(t *testing.T, gs *codebaseApi.GitServer, objects ...clie
 }
 
 func secretRefGitServer(provider string) *codebaseApi.GitServer {
-	gitHost := "git.example.com"
+	serverURL := "https://git.example.com"
 	if provider == codebaseApi.GitProviderBitbucket {
-		gitHost = "bitbucket.org"
+		serverURL = "https://bitbucket.org"
 	}
 
 	return &codebaseApi.GitServer{
 		ObjectMeta: metaV1.ObjectMeta{Name: "git-server", Namespace: "namespace"},
 		Spec: codebaseApi.GitServerSpec{
-			GitHost:     gitHost,
+			URL:         serverURL,
 			GitProvider: provider,
-			HttpsPort:   443,
 			SecretRef:   &codebaseApi.GitServerSecretRef{Name: "git-secret"},
 			WebhookUrl:  "https://test-webhook-url",
 		},

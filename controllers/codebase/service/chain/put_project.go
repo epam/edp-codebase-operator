@@ -347,7 +347,7 @@ func (h *PutProject) pushProject(
 	if err := gitProvider.AddRemoteLink(
 		ctx,
 		repoContext.WorkDir,
-		repoContext.Access.RepositoryURL(codebase.Spec.GetProjectID()),
+		repoContext.RepoGitUrl,
 	); err != nil {
 		return fmt.Errorf("failed to add remote link: %w", err)
 	}
@@ -528,6 +528,11 @@ func (h *PutProject) createGitThirdPartyProject(
 
 	log.Info("Start creating project in git provider")
 
+	apiURL, err := gitServer.GetAPIURL()
+	if err != nil {
+		return err
+	}
+
 	gitProvider, creds, err := newAPIClient(ctx, gitServer, repoContext.Access, h.gitApiProjectProvider)
 	if err != nil {
 		return err
@@ -537,7 +542,7 @@ func (h *PutProject) createGitThirdPartyProject(
 
 	projectExists, err := gitProvider.ProjectExists(
 		ctx,
-		gitprovider.GetGitProviderAPIURL(gitServer),
+		apiURL,
 		creds.Token,
 		projectName,
 	)
@@ -558,7 +563,7 @@ func (h *PutProject) createGitThirdPartyProject(
 
 	if err = gitProvider.CreateProject(
 		ctx,
-		gitprovider.GetGitProviderAPIURL(gitServer),
+		apiURL,
 		creds.Token,
 		projectName,
 		gitprovider.RepositorySettings{
@@ -607,6 +612,11 @@ func (h *PutProject) setDefaultBranch(
 
 	log.Info("Set default branch in git provider")
 
+	apiURL, err := gitServer.GetAPIURL()
+	if err != nil {
+		return err
+	}
+
 	gitProvider, creds, err := newAPIClient(ctx, gitServer, repoContext.Access, h.gitApiProjectProvider)
 	if err != nil {
 		return err
@@ -614,7 +624,7 @@ func (h *PutProject) setDefaultBranch(
 
 	if err = gitProvider.SetDefaultBranch(
 		ctx,
-		gitprovider.GetGitProviderAPIURL(gitServer),
+		apiURL,
 		creds.Token,
 		codebase.Spec.GetProjectID(),
 		codebase.Spec.DefaultBranch,

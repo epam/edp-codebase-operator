@@ -76,7 +76,7 @@ func newGitServerWithSecret() (*codebaseApi.GitServer, *corev1.Secret) {
 	gitServer := &codebaseApi.GitServer{
 		ObjectMeta: metav1.ObjectMeta{Name: "gitlab", Namespace: testNamespace},
 		Spec: codebaseApi.GitServerSpec{
-			GitHost:     "gitlab.example.com",
+			URL:         "https://gitlab.example.com",
 			GitProvider: codebaseApi.GitProviderGitlab,
 			SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-secret"},
 		},
@@ -455,9 +455,9 @@ func TestChecker_RefusedGitServer(t *testing.T) {
 		change  func(spec *codebaseApi.GitServerSpec)
 		wantLog string
 	}{
-		"gitHost with credentials": {
-			change:  func(spec *codebaseApi.GitServerSpec) { spec.GitHost = "http://bot:s3cret@gitlab.example.com" },
-			wantLog: "spec.gitHost must be a host name",
+		"url with credentials": {
+			change:  func(spec *codebaseApi.GitServerSpec) { spec.URL = "https://bot:s3cret@gitlab.example.com" },
+			wantLog: "spec.url must be https://host",
 		},
 		"legacy GitServer": {
 			change: func(spec *codebaseApi.GitServerSpec) {

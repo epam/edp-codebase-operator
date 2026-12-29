@@ -57,7 +57,7 @@ func answerProviderCall(w http.ResponseWriter, r *http.Request) {
 func checkGitServerFor(provider string) *codebaseApi.GitServer {
 	gs := secretRefGitServer(provider)
 	if provider == codebaseApi.GitProviderGithub {
-		gs.Spec.GitHost = "github.com"
+		gs.Spec.URL = "https://github.com"
 	}
 
 	return gs
@@ -112,7 +112,7 @@ func TestReconcileGitServer_Reconcile_ConnectionCheck(t *testing.T) {
 			wantCall:   "git.example.com /api/v4/personal_access_tokens/self",
 			authHeader: "PRIVATE-TOKEN",
 			wantAuth:   checkToken,
-			wantName:   "GitLab host git.example.com:443",
+			wantName:   "GitLab host git.example.com",
 		},
 		{
 			provider:   codebaseApi.GitProviderBitbucket,

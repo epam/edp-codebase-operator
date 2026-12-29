@@ -21,9 +21,9 @@ spec:
       jsonPath: .status.connected
       name: Connected
       type: boolean
-    - description: GitSever host
-      jsonPath: .spec.gitHost
-      name: Host
+    - description: URL of the Git server
+      jsonPath: .spec.url
+      name: URL
       type: string
     - description: Git Provider type
       jsonPath: .spec.gitProvider
@@ -55,10 +55,7 @@ spec:
             description: GitServerSpec defines the desired state of GitServer.
             properties:
               gitHost:
-                description: |-
-                  GitHost is the host name of the Git server, without a scheme, a path or credentials. Example: git.example.com.
-                  With gitProvider bitbucket it must be bitbucket.org.
-                  If the value breaks a rule, the GitServer status has an error and the operator does not connect to the Git server.
+                description: GitHost is not used, removed in 3.19. Use url.
                 type: string
               gitProvider:
                 default: github
@@ -74,6 +71,7 @@ spec:
                 description: GitUser is not used, removed in 3.19.
                 type: string
               httpsPort:
+                description: HttpsPort is not used, removed in 3.19. Use url.
                 format: int32
                 type: integer
               nameSshKeySecret:
@@ -111,16 +109,40 @@ spec:
                   Use this when the git provider's native CI (e.g. GitLab CI, GitHub Actions)
                   is used instead of Tekton, or when webhook endpoints are managed externally.
                 type: boolean
+              url:
+                description: |-
+                  URL is the address of the Git server: https://host or https://host:port.
+                  The host is a DNS name in lower case with at least one letter, an IPv4 address or an IPv6 address in brackets.
+                  The port is from 1 to 65535 and not 443.
+                  No credentials, path, final slash, query or fragment.
+                  With gitProvider bitbucket it is https://bitbucket.org.
+                  A GitServer needs url: without it, its status has an error that gives the correction.
+                example: https://git.example.com:8443
+                maxLength: 512
+                type: string
+                x-kubernetes-validations:
+                - message: must be https://host or https://host:port, with a host
+                    that is a DNS name in lower case with at least one letter, an
+                    IPv4 address or an IPv6 address in brackets, a port from 1 to
+                    65535 that is not 443, and no credentials, path, final slash,
+                    query or fragment
+                  rule: 'self.matches(''^https://([^:[]+|[[][^]]*:[^]]*[]])(:[1-9][0-9]{0,4})?$'')
+                    && (self.startsWith(''https://['') ? isIP(self.substring(9, self.indexOf('']'')))
+                    : isIP(self.substring(8).split('':'')[0]) || (!format.dns1123Subdomain().validate(self.substring(8).split('':'')[0]).hasValue()
+                    && self.substring(8).matches(''[a-z]''))) && (url(self).getPort()
+                    == '''' || int(url(self).getPort()) <= 65535) && !self.endsWith('':443'')'
               webhookUrl:
                 description: |-
                   WebhookUrl is a URL for webhook that will be created in the git provider.
                   If not set, a new EventListener and Ingress will be created and used for webhooks.
                 example: https://webhook-url.com
                 type: string
-            required:
-            - gitHost
-            - httpsPort
             type: object
+            x-kubernetes-validations:
+            - fieldPath: .url
+              message: must be https://bitbucket.org for Bitbucket
+              rule: '!has(self.url) || !has(self.gitProvider) || self.gitProvider
+                != ''bitbucket'' || self.url == ''https://bitbucket.org'''
           status:
             description: GitServerStatus defines the observed state of GitServer.
             properties:

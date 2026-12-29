@@ -28,8 +28,7 @@ func gitHubAppServer() *codebaseApi.GitServer {
 		ObjectMeta: metav1.ObjectMeta{Name: "github", Namespace: modeTestNamespace},
 		Spec: codebaseApi.GitServerSpec{
 			GitProvider: codebaseApi.GitProviderGithub,
-			GitHost:     "github.com",
-			HttpsPort:   443,
+			URL:         "https://github.com",
 			SecretRef:   &codebaseApi.GitServerSecretRef{Name: "github-app"},
 		},
 	}

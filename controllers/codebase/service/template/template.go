@@ -76,7 +76,7 @@ func buildTemplateConfig(
 		GatewayNamespace:  platform.GatewayNamespace(),
 	}
 
-	cf.GitURL, err = getProjectUrl(c, &cb.Spec, cb.Namespace)
+	cf.GitURL, err = getProjectUrl(ctx, c, &cb.Spec, cb.Namespace)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get project url: %w", err)
 	}
@@ -86,7 +86,12 @@ func buildTemplateConfig(
 	return &cf, nil
 }
 
-func getProjectUrl(c client.Client, s *codebaseApi.CodebaseSpec, n string) (string, error) {
+func getProjectUrl(
+	ctx context.Context,
+	c client.Client,
+	s *codebaseApi.CodebaseSpec,
+	namespace string,
+) (string, error) {
 	switch s.Strategy {
 	case "create":
 		p := util.BuildTemplateRepoUrl(s)
@@ -101,12 +106,17 @@ func getProjectUrl(c client.Client, s *codebaseApi.CodebaseSpec, n string) (stri
 		return removeUserInfo(s.Repository.Url), nil
 
 	case "import":
-		gs, err := util.GetGitServer(c, s.GitServer, n)
-		if err != nil {
-			return "", fmt.Errorf("failed to get git server: %w", err)
+		gitServer := &codebaseApi.GitServer{}
+		if err := c.Get(ctx, client.ObjectKey{Name: s.GitServer, Namespace: namespace}, gitServer); err != nil {
+			return "", fmt.Errorf("failed to get git server %s: %w", s.GitServer, err)
 		}
 
-		return fmt.Sprintf("https://%v%v", gs.GitHost, s.GitUrlPath), nil
+		serverURL, err := gitServer.GetHTTPSURL()
+		if err != nil {
+			return "", err
+		}
+
+		return serverURL + s.GitUrlPath, nil
 
 	default:
 		return "", errors.New("failed to get project url, caused by the unsupported strategy")

@@ -266,7 +266,7 @@ func TestPrepareGitRepository(t *testing.T) {
 			Namespace: fakeNamespace,
 		},
 		Spec: codebaseApi.GitServerSpec{
-			GitHost:     "github.com",
+			URL:         "https://github.com",
 			SecretRef:   &codebaseApi.GitServerSecretRef{Name: "git-secret"},
 			GitProvider: codebaseApi.GitProviderGithub,
 		},

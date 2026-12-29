@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/url"
 	"path/filepath"
-	"strconv"
 	"testing"
 
 	"github.com/go-logr/logr"
@@ -54,7 +52,7 @@ func TestPutBranchInGit_ShouldBeExecutedSuccessfullyWithDefaultVersioning(t *tes
 		},
 		Spec: codebaseApi.GitServerSpec{
 			SecretRef: &codebaseApi.GitServerSecretRef{Name: "secret"},
-			GitHost:   "git-host",
+			URL:       "https://git-host",
 		},
 	}
 
@@ -136,7 +134,7 @@ func TestPutBranchInGit_ShouldFailCreateRemoteBranch(t *testing.T) {
 		},
 		Spec: codebaseApi.GitServerSpec{
 			SecretRef: &codebaseApi.GitServerSecretRef{Name: fakeName},
-			GitHost:   fakeName,
+			URL:       "https://" + fakeName,
 		},
 	}
 
@@ -248,7 +246,10 @@ func TestPutBranchInGit_ShouldThrowCodebaseBranchReconcileError(t *testing.T) {
 	}
 	gs := &codebaseApi.GitServer{
 		ObjectMeta: metav1.ObjectMeta{Name: fakeName, Namespace: fakeNamespace},
-		Spec:       codebaseApi.GitServerSpec{SecretRef: &codebaseApi.GitServerSecretRef{Name: fakeName}},
+		Spec: codebaseApi.GitServerSpec{
+			URL:       "https://git.example.com",
+			SecretRef: &codebaseApi.GitServerSecretRef{Name: fakeName},
+		},
 	}
 	scheme := runtime.NewScheme()
 	scheme.AddKnownTypes(metav1.SchemeGroupVersion, c, cb, gs)
@@ -293,7 +294,7 @@ func TestPutBranchInGit_ShouldBeExecutedSuccessfullyWithEdpVersioning(t *testing
 		},
 		Spec: codebaseApi.GitServerSpec{
 			SecretRef: &codebaseApi.GitServerSecretRef{Name: fakeName},
-			GitHost:   fakeName,
+			URL:       "https://" + fakeName,
 		},
 	}
 
@@ -432,7 +433,7 @@ func TestPutBranchInGit_SecretShouldNotBeFound(t *testing.T) {
 		},
 		Spec: codebaseApi.GitServerSpec{
 			SecretRef: &codebaseApi.GitServerSecretRef{Name: fakeName},
-			GitHost:   fakeName,
+			URL:       "https://" + fakeName,
 		},
 	}
 
@@ -501,8 +502,7 @@ func TestPutBranchInGit_GitServer(t *testing.T) {
 			name: "secretRef: HTTPS with the secret username and token",
 			spec: codebaseApi.GitServerSpec{
 				GitProvider: codebaseApi.GitProviderGitlab,
-				GitHost:     "gitlab.example.com",
-				HttpsPort:   443,
+				URL:         "https://gitlab.example.com",
 				SecretRef:   &codebaseApi.GitServerSecretRef{Name: "secret"},
 			},
 			wantURL: "https://gitlab.example.com/group/test-app.git",
@@ -515,8 +515,7 @@ func TestPutBranchInGit_GitServer(t *testing.T) {
 			name: "gerrit with secretRef: HTTPS with the secret username and token",
 			spec: codebaseApi.GitServerSpec{
 				GitProvider: codebaseApi.GitProviderGerrit,
-				GitHost:     "gerrit.example.com",
-				HttpsPort:   443,
+				URL:         "https://gerrit.example.com",
 				SecretRef:   &codebaseApi.GitServerSecretRef{Name: "secret"},
 			},
 			wantURL: "https://gerrit.example.com/group/test-app.git",
@@ -529,21 +528,19 @@ func TestPutBranchInGit_GitServer(t *testing.T) {
 			name: "legacy GitServer: no Git operation",
 			spec: codebaseApi.GitServerSpec{
 				GitProvider:      codebaseApi.GitProviderGitlab,
-				GitHost:          "gitlab.example.com",
-				HttpsPort:        443,
+				URL:              "https://gitlab.example.com",
 				NameSshKeySecret: "secret",
 			},
 			wantErr: "GitServer gitserver has no secretRef: set spec.secretRef.name, see the GitServer status",
 		},
 		{
-			name: "refused gitHost: no Git operation",
+			name: "refused url: no Git operation",
 			spec: codebaseApi.GitServerSpec{
 				GitProvider: codebaseApi.GitProviderGitlab,
-				GitHost:     "http://gitlab.example.com",
-				HttpsPort:   443,
+				URL:         "http://gitlab.example.com",
 				SecretRef:   &codebaseApi.GitServerSecretRef{Name: "secret"},
 			},
-			wantErr: "GitServer gitserver: spec.gitHost must be a host name, without a scheme, a path or credentials",
+			wantErr: "GitServer gitserver: spec.url must be https://host or https://host:port",
 		},
 	}
 
@@ -609,7 +606,7 @@ func TestPutBranchInGit_GitServer(t *testing.T) {
 
 			if tt.wantErr != "" {
 				require.ErrorContains(t, err, tt.wantErr)
-				assert.Equal(t, tt.wantErr, cb.Status.DetailedMessage)
+				assert.Contains(t, cb.Status.DetailedMessage, tt.wantErr)
 				assert.Equal(t, util.StatusFailed, cb.Status.Status)
 				assert.Empty(t, configs)
 
@@ -631,12 +628,6 @@ func TestPutBranchInGit_GerritSecretRef(t *testing.T) {
 	gittest.Run(t, "init", "--quiet", "-b", "main", seed)
 	gittest.CommitBlob(t, seed, "base", 100)
 	gittest.Run(t, "-C", bare, "fetch", "--quiet", seed, "main:main")
-
-	u, err := url.Parse(srv.URL)
-	require.NoError(t, err)
-
-	port, err := strconv.ParseInt(u.Port(), 10, 32)
-	require.NoError(t, err)
 
 	branch := &codebaseApi.CodebaseBranch{
 		ObjectMeta: metav1.ObjectMeta{Name: "test-app-release", Namespace: "default"},
@@ -664,8 +655,7 @@ func TestPutBranchInGit_GerritSecretRef(t *testing.T) {
 				ObjectMeta: metav1.ObjectMeta{Name: "gerrit", Namespace: "default"},
 				Spec: codebaseApi.GitServerSpec{
 					GitProvider: codebaseApi.GitProviderGerrit,
-					GitHost:     u.Hostname(),
-					HttpsPort:   int32(port),
+					URL:         srv.URL,
 					SecretRef:   &codebaseApi.GitServerSecretRef{Name: "ci-gerrit"},
 				},
 			},

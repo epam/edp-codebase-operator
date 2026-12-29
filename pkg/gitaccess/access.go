@@ -41,32 +41,13 @@ func (r *Resolver) Resolve(gitServer *codebaseApi.GitServer) *Access {
 }
 
 func Check(gitServer *codebaseApi.GitServer) error {
-	if err := CheckGitHost(gitServer); err != nil {
+	if err := gitServer.CheckURL(); err != nil {
 		return err
 	}
 
 	_, err := gitServer.GetSecretName()
 
 	return err
-}
-
-// The error does not hold spec.gitHost: it can hold credentials.
-func CheckGitHost(gitServer *codebaseApi.GitServer) error {
-	gitHost := gitServer.Spec.GitHost
-
-	if strings.ContainsAny(gitHost, "/@") {
-		return fmt.Errorf(
-			"GitServer %s: spec.gitHost must be a host name, without a scheme, a path or credentials",
-			gitServer.Name,
-		)
-	}
-
-	if gitServer.Spec.GitProvider == codebaseApi.GitProviderBitbucket &&
-		!strings.EqualFold(gitHost, util.BitbucketCloudHost) {
-		return fmt.Errorf("GitServer %s: spec.gitHost must be %s for Bitbucket", gitServer.Name, util.BitbucketCloudHost)
-	}
-
-	return nil
 }
 
 type Access struct {
@@ -95,7 +76,7 @@ func (a *Access) SecretName() string {
 }
 
 // The leading slash of gitURLPath is optional.
-func (a *Access) RepositoryURL(gitURLPath string) string {
+func (a *Access) RepositoryURL(gitURLPath string) (string, error) {
 	return a.gitServer.GetHTTPSRepositoryURL(gitURLPath)
 }
 
@@ -135,7 +116,12 @@ func (a *Access) HTTPS(ctx context.Context) (HTTPS, error) {
 		return HTTPS{}, err
 	}
 
-	return HTTPS{URL: a.gitServer.GetHTTPSURL(), Username: cfg.Username, Token: cfg.Token}, nil
+	serverURL, err := a.gitServer.GetHTTPSURL()
+	if err != nil {
+		return HTTPS{}, err
+	}
+
+	return HTTPS{URL: serverURL, Username: cfg.Username, Token: cfg.Token}, nil
 }
 
 func (a *Access) CheckSecret(ctx context.Context) error {

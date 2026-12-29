@@ -1290,6 +1290,8 @@ GitServer is the Schema for the gitservers API.
         <td>object</td>
         <td>
           GitServerSpec defines the desired state of GitServer.<br/>
+          <br/>
+            <i>Validations</i>:<li>!has(self.url) || !has(self.gitProvider) || self.gitProvider != 'bitbucket' || self.url == 'https://bitbucket.org': must be https://bitbucket.org for Bitbucket</li>
         </td>
         <td>false</td>
       </tr><tr>
@@ -1323,20 +1325,9 @@ GitServerSpec defines the desired state of GitServer.
         <td><b>gitHost</b></td>
         <td>string</td>
         <td>
-          GitHost is the host name of the Git server, without a scheme, a path or credentials. Example: git.example.com.
-With gitProvider bitbucket it must be bitbucket.org.
-If the value breaks a rule, the GitServer status has an error and the operator does not connect to the Git server.<br/>
+          GitHost is not used, removed in 3.19. Use url.<br/>
         </td>
-        <td>true</td>
-      </tr><tr>
-        <td><b>httpsPort</b></td>
-        <td>integer</td>
-        <td>
-          <br/>
-          <br/>
-            <i>Format</i>: int32<br/>
-        </td>
-        <td>true</td>
+        <td>false</td>
       </tr><tr>
         <td><b>gitProvider</b></td>
         <td>enum</td>
@@ -1352,6 +1343,15 @@ If the value breaks a rule, the GitServer status has an error and the operator d
         <td>string</td>
         <td>
           GitUser is not used, removed in 3.19.<br/>
+        </td>
+        <td>false</td>
+      </tr><tr>
+        <td><b>httpsPort</b></td>
+        <td>integer</td>
+        <td>
+          HttpsPort is not used, removed in 3.19. Use url.<br/>
+          <br/>
+            <i>Format</i>: int32<br/>
         </td>
         <td>false</td>
       </tr><tr>
@@ -1398,6 +1398,20 @@ Required keys:
 Ingress/Route resources for this GitServer.
 Use this when the git provider's native CI (e.g. GitLab CI, GitHub Actions)
 is used instead of Tekton, or when webhook endpoints are managed externally.<br/>
+        </td>
+        <td>false</td>
+      </tr><tr>
+        <td><b>url</b></td>
+        <td>string</td>
+        <td>
+          URL is the address of the Git server: https://host or https://host:port.
+The host is a DNS name in lower case with at least one letter, an IPv4 address or an IPv6 address in brackets.
+The port is from 1 to 65535 and not 443.
+No credentials, path, final slash, query or fragment.
+With gitProvider bitbucket it is https://bitbucket.org.
+A GitServer needs url: without it, its status has an error that gives the correction.<br/>
+          <br/>
+            <i>Validations</i>:<li>self.matches('^https://([^:[]+|[[][^]]*:[^]]*[]])(:[1-9][0-9]{0,4})?$') && (self.startsWith('https://[') ? isIP(self.substring(9, self.indexOf(']'))) : isIP(self.substring(8).split(':')[0]) || (!format.dns1123Subdomain().validate(self.substring(8).split(':')[0]).hasValue() && self.substring(8).matches('[a-z]'))) && (url(self).getPort() == '' || int(url(self).getPort()) <= 65535) && !self.endsWith(':443'): must be https://host or https://host:port, with a host that is a DNS name in lower case with at least one letter, an IPv4 address or an IPv6 address in brackets, a port from 1 to 65535 that is not 443, and no credentials, path, final slash, query or fragment</li>
         </td>
         <td>false</td>
       </tr><tr>

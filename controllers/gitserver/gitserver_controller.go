@@ -2,6 +2,7 @@ package gitserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -173,15 +174,12 @@ func (r *ReconcileGitServer) Reconcile(ctx context.Context, request reconcile.Re
 }
 
 func (r *ReconcileGitServer) checkGitServer(ctx context.Context, gitServer *codebaseApi.GitServer) error {
-	if err := gitaccess.CheckGitHost(gitServer); err != nil {
+	// A GitServer from a release before 3.18 has neither field: one status shows both corrections.
+	if err := errors.Join(gitServer.CheckURL(), secretRefError(gitServer)); err != nil {
 		return err
 	}
 
-	ctrl.LoggerFrom(ctx).Info("Checking GitServer", "host", gitServer.Spec.GitHost)
-
-	if err := secretRefError(gitServer); err != nil {
-		return err
-	}
+	ctrl.LoggerFrom(ctx).Info("Checking GitServer", "url", gitServer.Spec.URL)
 
 	access := gitaccess.NewResolver(r.client, gitproviderv2.NewGitProviderFactory).Resolve(gitServer)
 

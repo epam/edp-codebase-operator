@@ -126,11 +126,10 @@ annotations:
       metadata:
         name: gerrit
       spec:
-        gitHost: gerrit.edp-dev
         gitProvider: gerrit
-        httpsPort: 443
         secretRef:
           name: ci-gerrit
+        url: https://gerrit.edp-dev
     - apiVersion: v2.edp.epam.com/v1
       kind: JiraServer
       metadata:
