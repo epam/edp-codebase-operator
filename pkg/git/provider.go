@@ -4,23 +4,20 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	"github.com/go-git/go-git/v5/plumbing/transport/http"
-	"github.com/go-git/go-git/v5/plumbing/transport/ssh"
 	"github.com/go-git/go-git/v5/storage/memory"
-	ssh2 "golang.org/x/crypto/ssh"
 	ctrl "sigs.k8s.io/controller-runtime"
 
-	"github.com/epam/edp-codebase-operator/v2/pkg/sshhostkey"
 	"github.com/epam/edp-codebase-operator/v2/pkg/util"
 )
 
 const (
-	defaultSSHUser     = "git"
 	defaultCommitName  = "codebase"
 	defaultCommitEmail = "codebase@krci.local"
 
@@ -53,14 +50,9 @@ func CommitAllowEmpty() CommitOps {
 	}
 }
 
-// Config holds the configuration for GitProvider.
+// Config is the credential of a remote. Without a token, remote operations are anonymous.
 type Config struct {
-	// SSH authentication fields (optional)
-	SSHKey  string // PEM-encoded private key
-	SSHUser string // SSH username (default: "git")
-
-	// Token authentication fields (optional)
-	Token    string // Access token for HTTP authentication
+	Token    string
 	Username string
 }
 
@@ -71,64 +63,28 @@ type GitProvider struct {
 
 // NewGitProvider creates a new GitProvider with the given configuration.
 func NewGitProvider(cfg Config) *GitProvider {
-	// Set defaults
-	if cfg.SSHUser == "" {
-		cfg.SSHUser = defaultSSHUser
-	}
-
 	return &GitProvider{
 		config: cfg,
 	}
 }
 
-// getAuth returns the appropriate authentication method based on configuration.
-// Tries SSH first if configured, then falls back to token-based HTTP auth.
-func (p *GitProvider) getAuth() (transport.AuthMethod, error) {
-	// Try SSH auth first if configured
-	if p.config.SSHKey != "" {
-		signer, err := ssh2.ParsePrivateKey([]byte(p.config.SSHKey))
-		if err != nil {
-			return nil, fmt.Errorf("failed to parse SSH private key: %w", err)
+// Call checkRemoteURL before each remote operation: go-git has a transport for other protocols.
+// The error does not hold the URL: it can hold credentials.
+func checkRemoteURL(remoteURL string) error {
+	for protocol := range strings.SplitSeq(allowedProtocols, ":") {
+		if strings.HasPrefix(remoteURL, protocol+"://") {
+			return nil
 		}
-
-		// When AuthMethod carries no HostKeyCallback, go-git loads known_hosts itself
-		// and derives HostKeyAlgorithms from it. Setting a callback here suppresses
-		// that derivation, so a server whose key type is absent from known_hosts
-		// fails as a key mismatch instead of a missing entry.
-		// See go-git plumbing/transport/ssh.command.connect.
-		auth := &ssh.PublicKeys{
-			User:   p.config.SSHUser,
-			Signer: signer,
-		}
-
-		return auth, nil
 	}
 
-	// Fall back to token-based HTTP auth if configured
-	if p.config.Token != "" {
-		return p.getTokenAuth(), nil
+	return errors.New("the remote URL must start with https://")
+}
+
+func (p *GitProvider) getAuth() transport.AuthMethod {
+	if p.config.Token == "" {
+		return nil
 	}
 
-	// No authentication configured
-	return nil, nil
-}
-
-// remoteErr passes non-host-key errors through untouched, so it is safe to wrap
-// every error returned by a remote operation.
-func remoteErr(err error, repoURL string) error {
-	return sshhostkey.Enrich(err, sshTarget(repoURL))
-}
-
-func sshTarget(repoURL string) string {
-	ep, err := transport.NewEndpoint(repoURL)
-	if err != nil {
-		return repoURL
-	}
-
-	return sshhostkey.HostPort(ep.Host, ep.Port)
-}
-
-func (p *GitProvider) getTokenAuth() transport.AuthMethod {
 	return &http.BasicAuth{
 		Username: p.config.Username,
 		Password: p.config.Token,
@@ -162,9 +118,8 @@ func (p *GitProvider) ListRemoteBranches(ctx context.Context, repoURL string) ([
 	log := ctrl.LoggerFrom(ctx).WithValues("repository", repoURL)
 	log.Info("Listing remote branches")
 
-	auth, err := p.getAuth()
-	if err != nil {
-		return nil, fmt.Errorf("failed to get authentication: %w", err)
+	if err := checkRemoteURL(repoURL); err != nil {
+		return nil, fmt.Errorf("failed to list remote references: %w", err)
 	}
 
 	repo, _ := git.Init(memory.NewStorage(), nil)
@@ -178,7 +133,7 @@ func (p *GitProvider) ListRemoteBranches(ctx context.Context, repoURL string) ([
 	}
 
 	refs, err := remote.ListContext(ctx, &git.ListOptions{
-		Auth: auth,
+		Auth: p.getAuth(),
 	})
 	if err != nil {
 		if errors.Is(err, transport.ErrEmptyRemoteRepository) {
@@ -186,7 +141,7 @@ func (p *GitProvider) ListRemoteBranches(ctx context.Context, repoURL string) ([
 			return nil, nil
 		}
 
-		return nil, fmt.Errorf("failed to list remote references: %w", remoteErr(err, repoURL))
+		return nil, fmt.Errorf("failed to list remote references: %w", err)
 	}
 
 	branches := make([]string, 0, len(refs))
@@ -207,15 +162,14 @@ func (p *GitProvider) CheckPermissions(ctx context.Context, repoURL string) erro
 	log := ctrl.LoggerFrom(ctx).WithValues("repository", repoURL)
 	log.Info("Checking repository permissions")
 
-	// If no credentials provided, assume public repository
-	if p.config.SSHKey == "" && p.config.Token == "" {
-		log.Info("No credentials provided, assuming public repository")
-		return nil
+	if err := checkRemoteURL(repoURL); err != nil {
+		return err
 	}
 
-	auth, err := p.getAuth()
-	if err != nil {
-		return fmt.Errorf("failed to get authentication: %w", err)
+	// If no credentials provided, assume public repository
+	if p.config.Token == "" {
+		log.Info("No credentials provided, assuming public repository")
+		return nil
 	}
 
 	// Create a temporary in-memory remote to test access
@@ -231,18 +185,12 @@ func (p *GitProvider) CheckPermissions(ctx context.Context, repoURL string) erro
 
 	// Try to list references
 	_, err = remote.ListContext(ctx, &git.ListOptions{
-		Auth: auth,
+		Auth: p.getAuth(),
 	})
 	if err != nil {
 		if errors.Is(err, transport.ErrEmptyRemoteRepository) {
 			log.Info("Repository is empty but accessible")
 			return nil
-		}
-
-		// A host key failure is neither a permission nor a lookup problem, so it
-		// must not be reported as one.
-		if sshhostkey.IsVerificationError(err) {
-			return remoteErr(err, repoURL)
 		}
 
 		return fmt.Errorf("permission denied or repository not found: %w", err)

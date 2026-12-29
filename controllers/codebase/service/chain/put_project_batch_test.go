@@ -36,6 +36,8 @@ case "$1 $2" in
 esac
 `
 
+var refuseSecondUpdateOfMaster = strings.ReplaceAll(refuseSecondUpdateOfMain, "main", "master")
+
 const refuseFeature = `#!/bin/sh
 [ "$1" != refs/heads/feature ]
 `
@@ -173,6 +175,35 @@ func TestPutProject_ServeRequest_ContinuesBatchedPush(t *testing.T) {
 	}
 }
 
+func TestPutProject_ServeRequest_EmptyProjectSetDuringBatchedPush(t *testing.T) {
+	c := newBatchedClone(t)
+	source := filepath.Join(c.srv.Root, "outside", "app.git")
+	gittest.Run(t, "-C", source, "branch", "-m", "develop", "master")
+	gittest.Run(t, "-C", source, "symbolic-ref", "HEAD", "refs/heads/master")
+
+	c.codebase.Spec.DefaultBranch = "master"
+	c.codebase.Spec.BranchToCopyInDefaultBranch = ""
+	require.NoError(t, c.k8sClient.Update(context.Background(), c.codebase))
+
+	hook := filepath.Join(c.bare, "hooks", "update")
+	require.NoError(t, os.WriteFile(hook, []byte(refuseSecondUpdateOfMaster), 0o700))
+	require.ErrorIs(t, c.serve(), gitproviderv2.ErrReferenceRejected)
+	require.NoError(t, os.Remove(hook))
+
+	partial := gittest.Run(t, "-C", c.bare, "rev-parse", "master")
+	require.NotEqual(t, gittest.Run(t, "-C", source, "rev-parse", "master"), partial, "master must be incomplete")
+
+	c.codebase.Spec.EmptyProject = true
+	require.NoError(t, c.k8sClient.Update(context.Background(), c.codebase))
+
+	for range 2 {
+		require.ErrorContains(t, c.serve(), "failed to push changes and tags into git")
+		assert.Equal(t, util.ProjectBatchedPushInProgressStatus, c.codebase.Status.Git)
+	}
+
+	assert.Equal(t, partial, gittest.Run(t, "-C", c.bare, "rev-parse", "master"))
+}
+
 func TestPutProject_ServeRequest_AdoptsCompletedBatchedPush(t *testing.T) {
 	c := newBatchedClone(t)
 
@@ -253,41 +284,6 @@ func TestPutProject_ServeRequest_RemoteAheadLeavesNoStaleWorkDir(t *testing.T) {
 		gittest.Run(t, "-C", c.bare, "rev-parse", "main~1"))
 }
 
-func TestPutProject_ServeRequest_SwitchToNameSshKeySecretDuringBatchedPush(t *testing.T) {
-	c := newBatchedClone(t)
-	hook := filepath.Join(c.bare, "hooks", "update")
-	require.NoError(t, os.WriteFile(hook, []byte(refuseSecondUpdateOfMain), 0o700))
-	require.ErrorIs(t, c.serve(), gitproviderv2.ErrReferenceRejected)
-	require.NoError(t, os.Remove(hook))
-	gittest.Run(t, "-C", c.bare, "branch", "krci-import/part", "main")
-
-	gitServer := &codebaseApi.GitServer{}
-	require.NoError(t, c.k8sClient.Get(context.Background(),
-		client.ObjectKey{Namespace: modeTestNamespace, Name: "gitlab"}, gitServer))
-
-	gitServer.Spec.SecretRef = nil
-	gitServer.Spec.NameSshKeySecret = "gitlab-secret"
-	require.NoError(t, c.k8sClient.Update(context.Background(), gitServer))
-
-	c.handler.gitProviderFactory = func(cfg gitproviderv2.Config) gitproviderv2.Git {
-		if cfg.SSHKey == "" {
-			return gitproviderv2.NewGitProviderFactory(cfg)
-		}
-
-		return httpsRemote{
-			Git: gitproviderv2.NewGitProviderFactory(gitproviderv2.Config{Username: "bot", Token: "tkn"}),
-			url: c.srv.URL + "/group/test-app.git",
-		}
-	}
-
-	c.expectSetDefaultBranch(nil)
-	require.NoError(t, c.serve())
-	c.requirePushedStatus(t)
-
-	gittest.Run(t, "-C", c.seed, "reset", "--quiet", "--hard", "develop")
-	assert.Equal(t, gittest.Refs(t, c.seed), gittest.Refs(t, c.bare))
-}
-
 func TestPutProject_ServeRequest_SwitchToSecretRefAfterSinglePush(t *testing.T) {
 	c := newBatchedClone(t)
 	gittest.Run(t, "-C", c.bare, "fetch", "--quiet", c.seed, "main:main")
@@ -300,20 +296,6 @@ func TestPutProject_ServeRequest_SwitchToSecretRefAfterSinglePush(t *testing.T) 
 	c.requirePushedStatus(t)
 	assert.Equal(t, want, gittest.Refs(t, c.bare))
 	assert.Empty(t, c.srv.Requests("/outside/"))
-}
-
-// httpsRemote replaces the SSH remote of a legacy GitServer: the tests run no SSH server.
-type httpsRemote struct {
-	gitproviderv2.Git
-	url string
-}
-
-func (r httpsRemote) AddRemoteLink(ctx context.Context, directory, _ string) error {
-	return r.Git.AddRemoteLink(ctx, directory, r.url)
-}
-
-func (r httpsRemote) ResolveRemoteReference(ctx context.Context, _, ref string) (string, error) {
-	return r.Git.ResolveRemoteReference(ctx, r.url, ref)
 }
 
 func newOutsideRepository(t *testing.T, srv *gittest.Server) string {

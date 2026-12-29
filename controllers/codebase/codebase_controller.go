@@ -16,6 +16,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/event"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
@@ -80,12 +81,47 @@ func (r *ReconcileCodebase) SetupWithManager(mgr ctrl.Manager) error {
 
 	err := ctrl.NewControllerManagedBy(mgr).
 		For(&codebaseApi.Codebase{}, builder.WithPredicates(pause, p)).
+		// Without an event, a failed Codebase waits for the failure delay, which grows to days.
+		Watches(
+			&codebaseApi.GitServer{},
+			handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, gitServer client.Object) []reconcile.Request {
+				return r.unavailableCodebases(ctx, gitServer, pause)
+			}),
+			builder.WithPredicates(codebasepredicate.GitServerCorrected()),
+		).
 		Complete(r)
 	if err != nil {
 		return fmt.Errorf("failed to build Codebase controller: %w", err)
 	}
 
 	return nil
+}
+
+func (r *ReconcileCodebase) unavailableCodebases(
+	ctx context.Context,
+	gitServer client.Object,
+	pause *codebasepredicate.Pause,
+) []reconcile.Request {
+	codebases := &codebaseApi.CodebaseList{}
+	if err := r.client.List(ctx, codebases, client.InNamespace(gitServer.GetNamespace())); err != nil {
+		ctrl.LoggerFrom(ctx).Error(err, "Failed to list Codebases of a changed GitServer", "gitServer", gitServer.GetName())
+
+		return nil
+	}
+
+	var requests []reconcile.Request
+
+	for i := range codebases.Items {
+		codebase := &codebases.Items[i]
+
+		if codebase.Spec.GitServer == gitServer.GetName() &&
+			!codebase.Status.Available &&
+			pause.Generic(event.GenericEvent{Object: codebase}) {
+			requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(codebase)})
+		}
+	}
+
+	return requests
 }
 
 // +kubebuilder:rbac:groups=v2.edp.epam.com,namespace=placeholder,resources=codebases,verbs=get;list;watch;create;update;patch;delete

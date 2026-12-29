@@ -107,14 +107,14 @@ func (p *GitProvider) CreateRemoteBranchViaRefUpdate(ctx context.Context, repoUR
 		return err
 	}
 
-	c, ep, auth, err := p.newTransportClient(repoURL)
+	c, ep, err := newTransportClient(repoURL)
 	if err != nil {
 		return err
 	}
 
-	session, err := c.NewReceivePackSession(ep, auth)
+	session, err := c.NewReceivePackSession(ep, p.getAuth())
 	if err != nil {
-		return fmt.Errorf("failed to open receive-pack session: %w", remoteErr(err, repoURL))
+		return fmt.Errorf("failed to open receive-pack session: %w", err)
 	}
 
 	defer func() {
@@ -123,7 +123,7 @@ func (p *GitProvider) CreateRemoteBranchViaRefUpdate(ctx context.Context, repoUR
 
 	advRefs, err := session.AdvertisedReferencesContext(ctx)
 	if err != nil {
-		return fmt.Errorf("failed to get advertised references: %w", remoteErr(err, repoURL))
+		return fmt.Errorf("failed to get advertised references: %w", err)
 	}
 
 	branchRef := plumbing.NewBranchReferenceName(branchName)
@@ -155,39 +155,36 @@ func (p *GitProvider) CreateRemoteBranchViaRefUpdate(ctx context.Context, repoUR
 	return nil
 }
 
-func (p *GitProvider) newTransportClient(
-	repoURL string,
-) (transport.Transport, *transport.Endpoint, transport.AuthMethod, error) {
-	auth, err := p.getAuth()
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("failed to get authentication: %w", err)
+func newTransportClient(repoURL string) (transport.Transport, *transport.Endpoint, error) {
+	if err := checkRemoteURL(repoURL); err != nil {
+		return nil, nil, err
 	}
 
 	ep, err := transport.NewEndpoint(repoURL)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("failed to parse repository URL %q: %w", repoURL, err)
+		return nil, nil, fmt.Errorf("failed to parse repository URL %q: %w", repoURL, err)
 	}
 
 	c, err := client.NewClient(ep)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("failed to create transport client: %w", err)
+		return nil, nil, fmt.Errorf("failed to create transport client: %w", err)
 	}
 
-	return c, ep, auth, nil
+	return c, ep, nil
 }
 
 // advertisedReferences fetches the remote's reference advertisement over an
 // upload-pack session that stops before any packfile negotiation; the returned
 // close function must be called once the advertisement is no longer needed.
 func (p *GitProvider) advertisedReferences(ctx context.Context, repoURL string) (*packp.AdvRefs, func(), error) {
-	c, ep, auth, err := p.newTransportClient(repoURL)
+	c, ep, err := newTransportClient(repoURL)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	session, err := c.NewUploadPackSession(ep, auth)
+	session, err := c.NewUploadPackSession(ep, p.getAuth())
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to open upload-pack session: %w", remoteErr(err, repoURL))
+		return nil, nil, fmt.Errorf("failed to open upload-pack session: %w", err)
 	}
 
 	advRefs, err := session.AdvertisedReferencesContext(ctx)
@@ -200,7 +197,7 @@ func (p *GitProvider) advertisedReferences(ctx context.Context, repoURL string) 
 			return nil, nil, fmt.Errorf("remote repository is empty or missing: %w", ErrReferenceNotFound)
 		}
 
-		return nil, nil, fmt.Errorf("failed to get advertised references: %w", remoteErr(err, repoURL))
+		return nil, nil, fmt.Errorf("failed to get advertised references: %w", err)
 	}
 
 	return advRefs, func() { _ = session.Close() }, nil

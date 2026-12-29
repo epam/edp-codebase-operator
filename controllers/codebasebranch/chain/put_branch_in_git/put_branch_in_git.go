@@ -53,11 +53,6 @@ func (h PutBranchInGit) ServeRequest(ctx context.Context, branch *codebaseApi.Co
 		return fmt.Errorf("failed to fetch Codebase: %w", err)
 	}
 
-	if !codebase.Status.Available {
-		log.Info("failed to start reconciling for branch; codebase is unavailable", "codebase", codebase.Name)
-		return util.NewCodebaseBranchReconcileError(fmt.Sprintf("%v codebase is unavailable", codebase.Name))
-	}
-
 	gitServer := &codebaseApi.GitServer{}
 	if err := h.Client.Get(
 		ctx,
@@ -70,6 +65,17 @@ func (h PutBranchInGit) ServeRequest(ctx context.Context, branch *codebaseApi.Co
 		putGitBranchSetFailedFields(branch, err.Error())
 
 		return fmt.Errorf("failed to fetch GitServer: %w", err)
+	}
+
+	if err := gitaccess.Check(gitServer); err != nil {
+		putGitBranchSetFailedFields(branch, err.Error())
+
+		return err
+	}
+
+	if !codebase.Status.Available {
+		log.Info("failed to start reconciling for branch; codebase is unavailable", "codebase", codebase.Name)
+		return util.NewCodebaseBranchReconcileError(fmt.Sprintf("%v codebase is unavailable", codebase.Name))
 	}
 
 	access := gitaccess.NewResolver(h.Client, h.GitProviderFactory).Resolve(gitServer)

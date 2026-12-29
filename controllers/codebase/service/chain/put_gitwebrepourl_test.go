@@ -46,7 +46,11 @@ func TestPutGitWebRepoUrl_ServeRequest(t *testing.T) {
 			k8sObjects: []client.Object{
 				&codebaseApi.GitServer{
 					ObjectMeta: metaV1.ObjectMeta{Name: "git-server", Namespace: namespace},
-					Spec:       codebaseApi.GitServerSpec{GitProvider: codebaseApi.GitProviderGithub, GitHost: "github.com"},
+					Spec: codebaseApi.GitServerSpec{
+						GitProvider: codebaseApi.GitProviderGithub,
+						GitHost:     "github.com",
+						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "git-secret"},
+					},
 				},
 				&codebaseApi.Codebase{
 					ObjectMeta: metaV1.ObjectMeta{Name: "test", Namespace: namespace, ResourceVersion: "1"},
@@ -82,7 +86,10 @@ func TestPutGitWebRepoUrl_ServeRequest(t *testing.T) {
 			k8sObjects: []client.Object{
 				&codebaseApi.GitServer{
 					ObjectMeta: metaV1.ObjectMeta{Name: "git-server", Namespace: namespace},
-					Spec:       codebaseApi.GitServerSpec{GitProvider: "test-provider"},
+					Spec: codebaseApi.GitServerSpec{
+						GitProvider: "test-provider",
+						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "git-secret"},
+					},
 				},
 				&codebaseApi.Codebase{
 					ObjectMeta: metaV1.ObjectMeta{Name: "test", Namespace: namespace},

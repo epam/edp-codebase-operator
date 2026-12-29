@@ -266,11 +266,9 @@ func TestPrepareGitRepository(t *testing.T) {
 			Namespace: fakeNamespace,
 		},
 		Spec: codebaseApi.GitServerSpec{
-			GitHost:          "github.com",
-			GitUser:          "git",
-			NameSshKeySecret: "git-secret",
-			SshPort:          22,
-			GitProvider:      codebaseApi.GitProviderGithub,
+			GitHost:     "github.com",
+			SecretRef:   &codebaseApi.GitServerSecretRef{Name: "git-secret"},
+			GitProvider: codebaseApi.GitProviderGithub,
 		},
 	}
 
@@ -280,7 +278,8 @@ func TestPrepareGitRepository(t *testing.T) {
 			Namespace: fakeNamespace,
 		},
 		Data: map[string][]byte{
-			util.PrivateSShKeyName: []byte("test-ssh-key"),
+			util.GitServerSecretTokenField:    []byte("tkn"),
+			util.GitServerSecretUserNameField: []byte("bot"),
 		},
 	}
 
@@ -320,7 +319,7 @@ func TestPrepareGitRepository(t *testing.T) {
 				require.NotNil(t, gitCtx)
 				assert.Equal(t, gitServer.Name, gitCtx.GitServer.Name)
 				assert.Equal(t, secret.Name, gitCtx.Access.SecretName())
-				assert.Equal(t, "git@github.com:"+fakeName+".git", gitCtx.RepoGitUrl)
+				assert.Equal(t, "https://github.com/"+fakeName+".git", gitCtx.RepoGitUrl)
 				assert.NotEmpty(t, gitCtx.WorkDir)
 			},
 		},

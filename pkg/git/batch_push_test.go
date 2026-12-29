@@ -58,7 +58,7 @@ func (r *pushRecorder) Push(ctx context.Context, directory string, refspecs ...s
 // aaa-side sorts before trunk, the default branch.
 func newSource(t *testing.T) (dir, bare string) {
 	t.Helper()
-	requireBinary(t, "git")
+	requireGit(t)
 
 	root := t.TempDir()
 	dir, bare = filepath.Join(root, "work"), filepath.Join(root, "remote.git")
@@ -258,7 +258,7 @@ func TestBatchPusher_Push_CancelStopsRetries(t *testing.T) {
 // No branch or tag points into the merged history.
 func newMergeSource(t *testing.T) (dir, bare string) {
 	t.Helper()
-	requireBinary(t, "git")
+	requireGit(t)
 
 	root := t.TempDir()
 	dir, bare = filepath.Join(root, "work"), filepath.Join(root, "remote.git")
@@ -305,7 +305,7 @@ func TestBatchPusher_Push_SplitsMergedHistoryAndTagHistory(t *testing.T) {
 func TestBatchPusher_Push_TagOfBlobOverLimit(t *testing.T) {
 	t.Parallel()
 
-	requireBinary(t, "git")
+	requireGit(t)
 
 	root := t.TempDir()
 	dir, bare := filepath.Join(root, "work"), filepath.Join(root, "remote.git")

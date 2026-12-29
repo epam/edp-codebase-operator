@@ -76,9 +76,9 @@ func newGitServerWithSecret() (*codebaseApi.GitServer, *corev1.Secret) {
 	gitServer := &codebaseApi.GitServer{
 		ObjectMeta: metav1.ObjectMeta{Name: "gitlab", Namespace: testNamespace},
 		Spec: codebaseApi.GitServerSpec{
-			GitHost:          "gitlab.example.com",
-			GitProvider:      codebaseApi.GitProviderGitlab,
-			NameSshKeySecret: "gitlab-secret",
+			GitHost:     "gitlab.example.com",
+			GitProvider: codebaseApi.GitProviderGitlab,
+			SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-secret"},
 		},
 	}
 	secret := &corev1.Secret{
@@ -425,119 +425,76 @@ func TestChecker_SkipsSweepWhenUsageCannotBeResolved(t *testing.T) {
 	assert.NotContains(t, untouched.Labels, codebaseApi.StaleLabel)
 }
 
-func TestChecker_GitServerMode(t *testing.T) {
-	tests := []struct {
-		name       string
-		spec       codebaseApi.GitServerSpec
-		wantURL    string
-		wantConfig gitproviderv2.Config
+func TestChecker_SecretRef(t *testing.T) {
+	gitServer, secret := newGitServerWithSecret()
+	k8sClient := newFeatureBranchClient(t, gitServer, secret)
+
+	gitClient := gitmocks.NewMockGit(t)
+	gitClient.EXPECT().ListRemoteBranches(mock.Anything, "https://gitlab.example.com/owner/app.git").
+		Return([]string{"main"}, nil)
+
+	var configs []gitproviderv2.Config
+
+	factory := func(cfg gitproviderv2.Config) gitproviderv2.Git {
+		configs = append(configs, cfg)
+
+		return gitClient
+	}
+
+	recorder := record.NewFakeRecorder(10)
+	mark := NewMarkAction(k8sClient, recorder)
+	checker := NewChecker(k8sClient, testNamespace, 0, factory, mark, NewCleanupAction(k8sClient, recorder, mark))
+
+	checker.sweep(context.Background())
+
+	assert.Equal(t, []gitproviderv2.Config{{Token: "token", Username: "user"}}, configs)
+}
+
+func TestChecker_RefusedGitServer(t *testing.T) {
+	tests := map[string]struct {
+		change  func(spec *codebaseApi.GitServerSpec)
+		wantLog string
 	}{
-		{
-			name: "secretRef: HTTPS with the secret username and token, id_rsa ignored",
-			spec: codebaseApi.GitServerSpec{
-				GitHost:     "gitlab.example.com",
-				GitProvider: codebaseApi.GitProviderGitlab,
-				HttpsPort:   443,
-				SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-secret"},
-			},
-			wantURL: "https://gitlab.example.com/owner/app.git",
-			wantConfig: gitproviderv2.Config{
-				Token:    "tkn",
-				Username: "bot",
-			},
+		"gitHost with credentials": {
+			change:  func(spec *codebaseApi.GitServerSpec) { spec.GitHost = "http://bot:s3cret@gitlab.example.com" },
+			wantLog: "spec.gitHost must be a host name",
 		},
-		{
-			name: "nameSshKeySecret: SSH with gitUser, port 22 without sshPort",
-			spec: codebaseApi.GitServerSpec{
-				GitHost:          "gitlab.example.com",
-				GitProvider:      codebaseApi.GitProviderGitlab,
-				GitUser:          "git",
-				HttpsPort:        443,
-				NameSshKeySecret: "gitlab-secret",
+		"legacy GitServer": {
+			change: func(spec *codebaseApi.GitServerSpec) {
+				spec.SecretRef = nil
+				spec.NameSshKeySecret = "gitlab-secret"
 			},
-			wantURL: "git@gitlab.example.com:owner/app.git",
-			wantConfig: gitproviderv2.Config{
-				SSHKey:  "ssh-key",
-				SSHUser: "git",
-			},
+			wantLog: "GitServer gitlab has no secretRef: set spec.secretRef.name, see the GitServer status",
 		},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			codebase := newCodebase()
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			gitServer, secret := newGitServerWithSecret()
+			tt.change(&gitServer.Spec)
+			k8sClient := newFeatureBranchClient(t, gitServer, secret)
 
-			gitServer := &codebaseApi.GitServer{
-				ObjectMeta: metav1.ObjectMeta{Name: codebase.Spec.GitServer, Namespace: testNamespace},
-				Spec:       tt.spec,
-			}
-			secret := &corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{Name: "gitlab-secret", Namespace: testNamespace},
-				Data: map[string][]byte{
-					"token":        []byte("tkn"),
-					"username":     []byte("bot"),
-					"secretString": []byte("hook-secret"),
-					"id_rsa":       []byte("ssh-key"),
-				},
-			}
+			var logs strings.Builder
 
-			k8sClient := fake.NewClientBuilder().
-				WithScheme(newScheme(t)).
-				WithObjects(
-					codebase,
-					gitServer,
-					secret,
-					newBranch("app-feature", "feature", codebaseApi.CodebaseBranchGitStatusBranchCreated),
-				).
-				WithStatusSubresource(&codebaseApi.CodebaseBranch{}).
-				Build()
+			logger := funcr.New(func(prefix, args string) { fmt.Fprintln(&logs, prefix, args) }, funcr.Options{})
 
-			gitClient := gitmocks.NewMockGit(t)
-			gitClient.EXPECT().ListRemoteBranches(mock.Anything, tt.wantURL).Return([]string{"main"}, nil)
+			newChecker(t, k8sClient, gitmocks.NewMockGit(t), record.NewFakeRecorder(10)).
+				sweep(ctrl.LoggerInto(context.Background(), logger))
 
-			var configs []gitproviderv2.Config
-
-			factory := func(cfg gitproviderv2.Config) gitproviderv2.Git {
-				configs = append(configs, cfg)
-
-				return gitClient
-			}
-
-			recorder := record.NewFakeRecorder(10)
-			mark := NewMarkAction(k8sClient, recorder)
-			checker := NewChecker(k8sClient, testNamespace, 0, factory, mark, NewCleanupAction(k8sClient, recorder, mark))
-
-			checker.sweep(context.Background())
-
-			assert.Equal(t, []gitproviderv2.Config{tt.wantConfig}, configs)
+			assert.Contains(t, logs.String(), tt.wantLog)
+			assert.NotContains(t, logs.String(), "s3cret")
+			assert.Empty(t, getBranch(t, k8sClient, "app-feature").Status.Conditions)
 		})
 	}
 }
 
-func TestChecker_RefusedGitHostNotPrinted(t *testing.T) {
-	codebase := newCodebase()
-	gitServer, secret := newGitServerWithSecret()
-	gitServer.Spec.GitHost = "http://bot:s3cret@gitlab.example.com"
+func newFeatureBranchClient(t *testing.T, objects ...client.Object) client.Client {
+	t.Helper()
 
-	k8sClient := fake.NewClientBuilder().
+	return fake.NewClientBuilder().
 		WithScheme(newScheme(t)).
-		WithObjects(
-			codebase,
-			gitServer,
-			secret,
-			newBranch("app-feature", "feature", codebaseApi.CodebaseBranchGitStatusBranchCreated),
-		).
+		WithObjects(objects...).
+		WithObjects(newCodebase(), newBranch("app-feature", "feature", codebaseApi.CodebaseBranchGitStatusBranchCreated)).
 		WithStatusSubresource(&codebaseApi.CodebaseBranch{}).
 		Build()
-
-	var logs strings.Builder
-
-	logger := funcr.New(func(prefix, args string) { fmt.Fprintln(&logs, prefix, args) }, funcr.Options{})
-
-	newChecker(t, k8sClient, gitmocks.NewMockGit(t), record.NewFakeRecorder(10)).
-		sweep(ctrl.LoggerInto(context.Background(), logger))
-
-	assert.Contains(t, logs.String(), "spec.gitHost must be a host name")
-	assert.NotContains(t, logs.String(), "s3cret")
-	assert.Empty(t, getBranch(t, k8sClient, "app-feature").Status.Conditions)
 }

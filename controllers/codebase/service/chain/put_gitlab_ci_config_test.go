@@ -40,11 +40,9 @@ func TestPutGitLabCIConfig_ServeRequest(t *testing.T) {
 			Namespace: defaultNs,
 		},
 		Spec: codebaseApi.GitServerSpec{
-			GitProvider:      codebaseApi.GitProviderGitlab,
-			GitHost:          "gitlab.com",
-			GitUser:          "git",
-			SshPort:          22,
-			NameSshKeySecret: "gitlab-secret",
+			GitProvider: codebaseApi.GitProviderGitlab,
+			GitHost:     "gitlab.com",
+			SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-secret"},
 		},
 	}
 
@@ -54,8 +52,8 @@ func TestPutGitLabCIConfig_ServeRequest(t *testing.T) {
 			Namespace: defaultNs,
 		},
 		Data: map[string][]byte{
-			util.PrivateSShKeyName:         []byte("fake-ssh-key"),
-			util.GitServerSecretTokenField: []byte("fake-token"),
+			util.GitServerSecretTokenField:    []byte("fake-token"),
+			util.GitServerSecretUserNameField: []byte("bot"),
 		},
 	}
 

@@ -2,10 +2,6 @@ package v2
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
-	"encoding/pem"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -16,8 +12,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"golang.org/x/crypto/ssh"
-	"golang.org/x/crypto/ssh/knownhosts"
 )
 
 func envMap(env []string) map[string]string {
@@ -48,47 +42,6 @@ func gitConfigMap(t *testing.T, env []string) map[string]string {
 	return cfg
 }
 
-func TestCLIGitProvider_buildEnv_SSH(t *testing.T) {
-	t.Setenv("SSH_KNOWN_HOSTS", "/etc/known_hosts")
-	setCADefaults(t, nil, nil)
-
-	key := testSSHKey(t)
-	p := NewCLIGitProvider(Config{SSHKey: key, SSHUser: "gerrit", Token: "tok"})
-
-	env, cleanup, err := p.buildEnv("")
-	require.NoError(t, err)
-
-	m := envMap(env)
-	cmd := m["GIT_SSH_COMMAND"]
-
-	assert.Contains(t, cmd, "-o StrictHostKeyChecking=yes")
-	assert.Contains(t, cmd, "-o IdentitiesOnly=yes")
-	assert.Contains(t, cmd, "-o BatchMode=yes")
-	assert.Contains(t, cmd, `'UserKnownHostsFile="/etc/known_hosts"'`)
-	assert.Contains(t, cmd, "-l 'gerrit'")
-	assert.Contains(t, cmd, "HostKeyAlgorithms=+ssh-rsa")
-	assert.Contains(t, cmd, "PubkeyAcceptedAlgorithms=+ssh-rsa")
-	assert.NotContains(t, gitConfigMap(t, env), "http.extraHeader", "SSH key wins over token")
-	assert.NotContains(t, m, "GIT_SSL_CAINFO", "SSH needs no CA bundle")
-	assert.Equal(t, "0", m["GIT_TERMINAL_PROMPT"])
-	assert.Equal(t, "1", m["GIT_CONFIG_NOSYSTEM"])
-	assert.Equal(t, os.TempDir(), m["HOME"])
-
-	keyFile := strings.Split(strings.Split(cmd, "-i '")[1], "'")[0]
-	info, err := os.Stat(keyFile)
-	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
-
-	data, err := os.ReadFile(keyFile)
-	require.NoError(t, err)
-	assert.Equal(t, strings.TrimSpace(key)+"\n", string(data))
-
-	cleanup()
-
-	_, err = os.Stat(keyFile)
-	assert.True(t, os.IsNotExist(err))
-}
-
 func TestCLIGitProvider_buildEnv_Token(t *testing.T) {
 	setCADefaults(t, nil, nil)
 
@@ -103,7 +56,6 @@ func TestCLIGitProvider_buildEnv_Token(t *testing.T) {
 	assert.Equal(t, "Authorization: Basic "+basicAuth("u", "s3cret"),
 		cfg["http.https://git.example.com:8443/.extraHeader"])
 	assert.NotContains(t, cfg, "http.extraHeader", "token must be scoped to the remote host")
-	assert.NotContains(t, envMap(env), "GIT_SSH_COMMAND")
 }
 
 func TestCLIGitProvider_buildEnv_Anonymous(t *testing.T) {
@@ -114,10 +66,8 @@ func TestCLIGitProvider_buildEnv_Anonymous(t *testing.T) {
 
 	defer cleanup()
 
-	m := envMap(env)
-	assert.NotContains(t, m, "GIT_SSH_COMMAND")
 	assert.NotContains(t, gitConfigMap(t, env), "http.extraHeader")
-	assert.Equal(t, "0", m["GIT_TERMINAL_PROMPT"])
+	assert.Equal(t, "0", envMap(env)["GIT_TERMINAL_PROMPT"])
 }
 
 func TestBaseEnv_Config(t *testing.T) {
@@ -153,22 +103,11 @@ func TestBaseEnv_Proxy(t *testing.T) {
 }
 
 func TestCLIGitProvider_redact(t *testing.T) {
-	p := NewCLIGitProvider(Config{Username: "u", Token: "s3cret", SSHKey: "KEYDATA"})
-	out := p.redact("fail s3cret " + basicAuth("u", "s3cret") + " KEYDATA")
+	p := NewCLIGitProvider(Config{Username: "u", Token: "s3cret"})
+	out := p.redact("fail s3cret " + basicAuth("u", "s3cret"))
 
 	assert.NotContains(t, out, "s3cret")
-	assert.NotContains(t, out, "KEYDATA")
 	assert.NotContains(t, out, basicAuth("u", "s3cret"))
-}
-
-func TestCLIError_HostKey(t *testing.T) {
-	err := remoteErr(cliError(assert.AnError, "Host key verification failed."), "ssh://git.example.com:29418/repo")
-	assert.ErrorContains(t, err, "not present in known_hosts")
-	assert.ErrorContains(t, err, "git.example.com:29418")
-
-	err = remoteErr(cliError(assert.AnError, "REMOTE HOST IDENTIFICATION HAS CHANGED!\nHost key verification failed."),
-		"git@git.example.com:repo.git")
-	assert.ErrorContains(t, err, "host key mismatch")
 }
 
 func TestProviderFactories_ReturnCLIProvider(t *testing.T) {
@@ -294,7 +233,7 @@ func TestCLIGitProvider_Clone_BranchCreationFailureRemovesDestination(t *testing
 func TestCLIGitProvider_buildEnv_TokenScope(t *testing.T) {
 	setCADefaults(t, nil, nil)
 
-	for _, remote := range []string{"", "git@git.example.com:org/repo.git", "ssh://git.example.com/repo", "/srv/repo"} {
+	for _, remote := range []string{"", "/srv/repo", "file:///srv/repo"} {
 		env, cleanup, err := NewCLIGitProvider(Config{Username: "u", Token: "tok"}).buildEnv(remote)
 		require.NoError(t, err)
 
@@ -319,29 +258,12 @@ func TestCLIGitProvider_buildEnv_StallBounds(t *testing.T) {
 	assert.Equal(t, "600", cfg["http.lowSpeedTime"])
 
 	assert.NotContains(t, gitConfigMap(t, gitEnv()), "http.lowSpeedLimit", "local calls have no network bound")
-
-	sshEnv, sshCleanup, err := NewCLIGitProvider(Config{SSHKey: testSSHKey(t)}).buildEnv("")
-	require.NoError(t, err)
-
-	defer sshCleanup()
-
-	cmd := envMap(sshEnv)["GIT_SSH_COMMAND"]
-	assert.Contains(t, cmd, "ConnectTimeout=30")
-	assert.Contains(t, cmd, "ServerAliveInterval=15")
-	assert.Contains(t, cmd, "ServerAliveCountMax=4")
-}
-
-func TestCLIGitProvider_sshCommand_KnownHostsList(t *testing.T) {
-	t.Setenv("SSH_KNOWN_HOSTS", "/etc/a"+string(os.PathListSeparator)+"/etc/b")
-
-	cmd := NewCLIGitProvider(Config{}).sshCommand("/k")
-	assert.Contains(t, cmd, `'UserKnownHostsFile="/etc/a" "/etc/b"'`)
 }
 
 func TestCLIGitProvider_buildEnv_AllowedProtocols(t *testing.T) {
 	setCADefaults(t, nil, nil)
 
-	for _, cfg := range []Config{{}, {SSHKey: testSSHKey(t)}, {Token: "tok"}} {
+	for _, cfg := range []Config{{}, {Token: "tok"}} {
 		env, cleanup, err := NewCLIGitProvider(cfg).buildEnv("https://git.example.com/repo")
 		require.NoError(t, err)
 
@@ -353,90 +275,6 @@ func TestCLIGitProvider_buildEnv_AllowedProtocols(t *testing.T) {
 	assert.NotContains(t, envMap(gitEnv()), "GIT_ALLOW_PROTOCOL")
 }
 
-func TestCLIGitProvider_sshCommand_GlobalKnownHosts(t *testing.T) {
-	t.Setenv("SSH_KNOWN_HOSTS", "/etc/known_hosts")
-
-	cmd := NewCLIGitProvider(Config{}).sshCommand("/k")
-	assert.Contains(t, cmd, "'GlobalKnownHostsFile="+os.DevNull+"'")
-
-	t.Setenv("SSH_KNOWN_HOSTS", "")
-
-	cmd = NewCLIGitProvider(Config{}).sshCommand("/k")
-	assert.NotContains(t, cmd, "GlobalKnownHostsFile")
-}
-
-func TestCliError_Revoked(t *testing.T) {
-	err := cliError(errors.New("exit status 128"),
-		"@ WARNING: REVOKED HOST KEY DETECTED! @\nHost key verification failed.")
-
-	var revoked *knownhosts.RevokedError
-
-	require.ErrorAs(t, err, &revoked)
-
-	var keyErr *knownhosts.KeyError
-
-	assert.False(t, errors.As(err, &keyErr))
-}
-
-func testSSHKey(t *testing.T) string {
-	t.Helper()
-
-	_, priv, err := ed25519.GenerateKey(rand.Reader)
-	require.NoError(t, err)
-
-	block, err := ssh.MarshalPrivateKey(priv, "")
-	require.NoError(t, err)
-
-	return string(pem.EncodeToMemory(block))
-}
-
-func TestCLIGitProvider_buildEnv_InvalidSSHKey(t *testing.T) {
-	_, cleanup, err := NewCLIGitProvider(Config{SSHKey: "not-a-key"}).buildEnv("")
-	defer cleanup()
-
-	require.ErrorContains(t, err, "failed to parse SSH private key")
-}
-
-func TestQuoteHostsFiles(t *testing.T) {
-	assert.Equal(t, `"/etc/my certs/kh" "/x%%y"`, quoteHostsFiles([]string{"/etc/my certs/kh", "/x%y"}))
-}
-
 func TestDefaultAllowedProtocols(t *testing.T) {
-	assert.Equal(t, "https:ssh", defaultAllowedProtocols)
-}
-
-func TestCLIGitProvider_buildEnv_KeylessSSHRemote(t *testing.T) {
-	t.Setenv("SSH_KNOWN_HOSTS", "/etc/known_hosts")
-	setCADefaults(t, nil, nil)
-
-	for _, remote := range []string{
-		"ssh://alice@git.example.com:2222/org/repo.git",
-		"git@git.example.com:org/repo.git",
-	} {
-		env, cleanup, err := NewCLIGitProvider(Config{}).buildEnv(remote)
-		require.NoError(t, err, remote)
-
-		cmd := envMap(env)["GIT_SSH_COMMAND"]
-
-		assert.Contains(t, cmd, "-o StrictHostKeyChecking=yes", remote)
-		assert.Contains(t, cmd, "-o BatchMode=yes", remote)
-		assert.Contains(t, cmd, `'UserKnownHostsFile="/etc/known_hosts"'`, remote)
-		assert.Contains(t, cmd, "ServerAliveInterval=", remote)
-		assert.NotContains(t, cmd, " -i ", remote)
-		assert.NotContains(t, cmd, " -l ", remote, "the URL user applies")
-		assert.Contains(t, envMap(env), "GIT_ALLOW_PROTOCOL", remote)
-
-		cleanup()
-	}
-}
-
-func TestCLIGitProvider_buildEnv_HTTPRemoteHasNoSSHCommand(t *testing.T) {
-	setCADefaults(t, nil, nil)
-
-	env, cleanup, err := NewCLIGitProvider(Config{Token: "tok"}).buildEnv("https://git.example.com/org/repo.git")
-	require.NoError(t, err)
-
-	defer cleanup()
-
-	assert.NotContains(t, envMap(env), "GIT_SSH_COMMAND")
+	assert.Equal(t, "https", defaultAllowedProtocols)
 }

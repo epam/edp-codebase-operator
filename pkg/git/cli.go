@@ -21,11 +21,8 @@ import (
 	"time"
 
 	"github.com/go-git/go-git/v5/plumbing/transport"
-	"golang.org/x/crypto/ssh"
-	"golang.org/x/crypto/ssh/knownhosts"
 	ctrl "sigs.k8s.io/controller-runtime"
 
-	"github.com/epam/edp-codebase-operator/v2/pkg/sshhostkey"
 	"github.com/epam/edp-codebase-operator/v2/pkg/util"
 )
 
@@ -34,11 +31,6 @@ const (
 	// maxCapture is the most stdout and the most stderr bytes kept per git call.
 	maxCapture = 1 << 20
 
-	// OpenSSH client stderr text, matched by substring. Re-check on openssh-client upgrades.
-	hostKeyFailedMsg  = "Host key verification failed"
-	hostKeyChangedMsg = "REMOTE HOST IDENTIFICATION HAS CHANGED"
-	hostKeyRevokedMsg = "REVOKED HOST KEY DETECTED"
-
 	// git push stderr text, matched by substring. Re-check on git upgrades.
 	atomicUnsupportedMsg = "does not support --atomic"
 	packTooLargeMsg      = "pack exceeds maximum allowed size"
@@ -46,11 +38,8 @@ const (
 	refRejectedMsg       = "[rejected]"
 	refRemoteRejectedMsg = "[remote rejected]"
 
-	// Network stall bounds for remote operations, in seconds.
+	// Network stall bound for remote operations, in seconds.
 	httpStallSeconds = 600
-	sshConnectSecs   = 30
-	sshAliveSecs     = 15
-	sshAliveMax      = 4
 )
 
 var (
@@ -103,7 +92,7 @@ var baseConfig = []gitConfig{
 }
 
 // defaultAllowedProtocols is GIT_ALLOW_PROTOCOL for remote operations.
-const defaultAllowedProtocols = "https:ssh"
+const defaultAllowedProtocols = "https"
 
 var allowedProtocols = defaultAllowedProtocols
 
@@ -146,8 +135,7 @@ func (p *CLIGitProvider) Clone(ctx context.Context, repoURL, destination string)
 	}
 
 	if err = p.runRemote(ctx, repoURL, transport.UploadPackServiceName, "clone", "--", repoURL, destination); err != nil {
-		return cleanupClone(destination, state,
-			fmt.Errorf("failed to clone repository: %w", remoteErr(err, repoURL)))
+		return cleanupClone(destination, state, fmt.Errorf("failed to clone repository: %w", err))
 	}
 
 	if err = p.requireHead(ctx, destination); err != nil {
@@ -296,7 +284,7 @@ func (p *CLIGitProvider) Push(ctx context.Context, directory string, refspecs ..
 	}
 
 	if err != nil {
-		return fmt.Errorf("failed to push: %w", remoteErr(err, origin))
+		return fmt.Errorf("failed to push: %w", err)
 	}
 
 	log.Info("Changes pushed successfully")
@@ -430,7 +418,7 @@ func (p *CLIGitProvider) fetchOrigin(ctx context.Context, directory string) erro
 	err = p.runRemote(ctx, origin, transport.UploadPackServiceName, "-C", directory, "fetch", "--quiet", "origin",
 		refSpecFetchBranches, refSpecFetchTags, "--update-head-ok")
 	if err != nil {
-		return fmt.Errorf("failed to fetch: %w", remoteErr(err, origin))
+		return fmt.Errorf("failed to fetch: %w", err)
 	}
 
 	return nil
@@ -447,7 +435,7 @@ func (p *CLIGitProvider) FetchObjects(ctx context.Context, directory string, ref
 	}, refs...)
 
 	if err := p.runRemote(ctx, origin, transport.UploadPackServiceName, args...); err != nil {
-		return fmt.Errorf("failed to fetch objects: %w", remoteErr(err, origin))
+		return fmt.Errorf("failed to fetch objects: %w", err)
 	}
 
 	return nil
@@ -490,8 +478,12 @@ func (p *CLIGitProvider) originURL(ctx context.Context, directory string) (strin
 }
 
 // runRemote executes git with the provider's auth and returns an error carrying redacted output.
-// remoteURL scopes the token to the remote host. Callers wrap the error with remoteErr.
+// remoteURL scopes the token to the remote host.
 func (p *CLIGitProvider) runRemote(ctx context.Context, remoteURL, service string, args ...string) error {
+	if err := checkRemoteURL(remoteURL); err != nil {
+		return err
+	}
+
 	redirects, err := p.redirectConfig(ctx, remoteURL, service)
 	if err != nil {
 		return err
@@ -499,7 +491,7 @@ func (p *CLIGitProvider) runRemote(ctx context.Context, remoteURL, service strin
 
 	env, cleanup, err := p.buildEnv(remoteURL, redirects...)
 	if err != nil {
-		return fmt.Errorf("failed to get authentication: %w", err)
+		return err
 	}
 	defer cleanup()
 
@@ -715,7 +707,6 @@ func removeLocks(args []string) {
 	})
 }
 
-// cliError maps ssh host key failures to knownhosts errors so remoteErr can enrich them.
 // The size message wins over a rejection: git also reports each reference of an oversized pack as
 // rejected.
 func cliError(err error, output string) error {
@@ -733,20 +724,7 @@ func cliError(err error, output string) error {
 		return fmt.Errorf("%w: %w", ErrReferenceRejected, base)
 	}
 
-	if !strings.Contains(output, hostKeyFailedMsg) {
-		return base
-	}
-
-	if strings.Contains(output, hostKeyRevokedMsg) {
-		return fmt.Errorf("%w: %w", &knownhosts.RevokedError{}, base)
-	}
-
-	keyErr := &knownhosts.KeyError{}
-	if strings.Contains(output, hostKeyChangedMsg) {
-		keyErr.Want = []knownhosts.KnownKey{{}}
-	}
-
-	return fmt.Errorf("%w: %w", keyErr, base)
+	return base
 }
 
 // A user-info with a "/" or a space does not match: remoteUserInfo covers it.
@@ -764,31 +742,16 @@ func (p *CLIGitProvider) redact(s string) string {
 	s = strings.ReplaceAll(s, p.remoteUserInfo, "")
 	s = urlUserInfoRegexp.ReplaceAllString(s, "$1")
 
-	secrets := p.secrets()
-	if len(secrets) == 0 {
+	if p.config.Token == "" {
 		return s
 	}
 
-	pairs := make([]string, 0, 2*len(secrets))
-	for _, secret := range secrets {
-		pairs = append(pairs, secret, "[REDACTED]")
-	}
+	const redacted = "[REDACTED]"
 
-	return strings.NewReplacer(pairs...).Replace(s)
-}
-
-func (p *CLIGitProvider) secrets() []string {
-	var secrets []string
-
-	if key := strings.TrimSpace(p.config.SSHKey); key != "" {
-		secrets = append(secrets, key)
-	}
-
-	if p.config.Token != "" {
-		secrets = append(secrets, p.config.Token, basicAuth(p.config.Username, p.config.Token))
-	}
-
-	return secrets
+	return strings.NewReplacer(
+		p.config.Token, redacted,
+		basicAuth(p.config.Username, p.config.Token), redacted,
+	).Replace(s)
 }
 
 func basicAuth(user, token string) string {
@@ -837,53 +800,22 @@ func gitEnv(extra ...gitConfig) []string {
 	return env
 }
 
-// buildEnv returns the process environment for git. The SSH key wins over the token.
-// An SSH remote gets the SSH command with or without a key.
+// buildEnv returns the process environment for git.
 // The token header applies only to remoteURL with scheme http or https.
-// The CA bundle is written only for https remotes. cleanup removes the temporary files
+// The CA bundle is written only for https remotes. cleanup removes the temporary file
 // and must always be called.
 func (p *CLIGitProvider) buildEnv(
 	remoteURL string,
 	extra ...gitConfig,
 ) (env []string, cleanup func(), err error) {
-	var files []string
-
 	extra = append(append([]gitConfig{}, remoteConfig...), extra...)
 
+	var bundle string
+
 	cleanup = func() {
-		for _, f := range files {
-			_ = os.Remove(f)
+		if bundle != "" {
+			_ = os.Remove(bundle)
 		}
-	}
-
-	defer func() {
-		if err != nil {
-			cleanup()
-		}
-	}()
-
-	if p.config.SSHKey != "" || isSSHRemote(remoteURL) {
-		keyFile := ""
-
-		if p.config.SSHKey != "" {
-			if _, perr := ssh.ParsePrivateKey([]byte(p.config.SSHKey)); perr != nil {
-				return nil, cleanup, fmt.Errorf("failed to parse SSH private key: %w", perr)
-			}
-
-			var werr error
-
-			keyFile, werr = writeTempFile("sshkey", normalizeKey(p.config.SSHKey), "/dev/shm", "")
-			if werr != nil {
-				return nil, cleanup, fmt.Errorf("failed to write SSH key: %w", werr)
-			}
-
-			files = append(files, keyFile)
-		}
-
-		env = append(gitEnv(extra...), "GIT_ALLOW_PROTOCOL="+allowedProtocols,
-			"GIT_SSH_COMMAND="+p.sshCommand(keyFile))
-
-		return env, cleanup, nil
 	}
 
 	if scope := httpScope(remoteURL); p.config.Token != "" && scope != "" {
@@ -898,81 +830,16 @@ func (p *CLIGitProvider) buildEnv(
 		return env, cleanup, nil
 	}
 
-	bundle, berr := writeCABundle()
-	if berr != nil {
-		return nil, cleanup, berr
+	bundle, err = writeCABundle()
+	if err != nil {
+		return nil, cleanup, err
 	}
 
 	if bundle != "" {
-		files = append(files, bundle)
 		env = append(env, "GIT_SSL_CAINFO="+bundle)
 	}
 
 	return env, cleanup, nil
-}
-
-// sshCommand builds GIT_SSH_COMMAND. With a key file, -l overrides the user inside the URL.
-// Without one, the URL user applies and ssh offers no identity.
-// With SSH_KNOWN_HOSTS set, the files it lists are the only host key source.
-func (p *CLIGitProvider) sshCommand(keyFile string) string {
-	parts := []string{"ssh"}
-
-	if keyFile != "" {
-		parts = append(parts,
-			"-i", shellQuote(keyFile),
-			"-l", shellQuote(p.config.SSHUser),
-			"-o", "IdentitiesOnly=yes",
-		)
-	}
-
-	parts = append(parts,
-		"-o", "BatchMode=yes",
-		"-o", "StrictHostKeyChecking=yes",
-		"-o", "ConnectTimeout="+strconv.Itoa(sshConnectSecs),
-		"-o", "ServerAliveInterval="+strconv.Itoa(sshAliveSecs),
-		"-o", "ServerAliveCountMax="+strconv.Itoa(sshAliveMax),
-	)
-
-	if hosts := filepath.SplitList(sshhostkey.KnownHostsFile()); len(hosts) > 0 {
-		parts = append(parts,
-			"-o", shellQuote("UserKnownHostsFile="+quoteHostsFiles(hosts)),
-			"-o", shellQuote("GlobalKnownHostsFile="+os.DevNull),
-		)
-	}
-
-	return strings.Join(append(parts,
-		"-o", "HostKeyAlgorithms=+ssh-rsa",
-		"-o", "PubkeyAcceptedAlgorithms=+ssh-rsa",
-	), " ")
-}
-
-// quoteHostsFiles formats paths as ssh_config values: each path double-quoted, % escaped.
-func quoteHostsFiles(paths []string) string {
-	quoted := make([]string, len(paths))
-
-	for i, path := range paths {
-		path = strings.NewReplacer(`\`, `\\`, `"`, `\"`, "%", "%%").Replace(path)
-		quoted[i] = `"` + path + `"`
-	}
-
-	return strings.Join(quoted, " ")
-}
-
-// normalizeKey returns the key with LF line endings and one trailing newline.
-// OpenSSH rejects CRLF, which Go's key parser accepts.
-func normalizeKey(key string) string {
-	return strings.TrimSpace(strings.ReplaceAll(key, "\r\n", "\n")) + "\n"
-}
-
-func shellQuote(s string) string {
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
-}
-
-// isSSHRemote reports whether rawURL uses the ssh transport, as ssh:// or scp-like syntax.
-func isSSHRemote(rawURL string) bool {
-	ep, err := transport.NewEndpoint(rawURL)
-
-	return err == nil && ep.Protocol == "ssh"
 }
 
 // httpScope returns the git config subsection that matches every URL on the host of rawURL,
@@ -986,24 +853,8 @@ func httpScope(rawURL string) string {
 	return u.Scheme + "://" + u.Host + "/"
 }
 
-// writeTempFile writes content to a new file in the first directory of dirs that accepts it.
-// "" is the default temporary directory.
-func writeTempFile(pattern, content string, dirs ...string) (string, error) {
-	if len(dirs) == 0 {
-		dirs = []string{""}
-	}
-
-	var (
-		f   *os.File
-		err error
-	)
-
-	for _, dir := range dirs {
-		if f, err = os.CreateTemp(dir, pattern); err == nil {
-			break
-		}
-	}
-
+func writeTempFile(pattern, content string) (string, error) {
+	f, err := os.CreateTemp("", pattern)
 	if err != nil {
 		return "", err
 	}

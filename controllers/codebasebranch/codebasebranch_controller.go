@@ -20,6 +20,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/event"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
@@ -85,6 +86,13 @@ func (r *ReconcileCodebaseBranch) SetupWithManager(mgr ctrl.Manager, maxConcurre
 
 	err := ctrl.NewControllerManagedBy(mgr).
 		For(&codebaseApi.CodebaseBranch{}, builder.WithPredicates(pause, p)).
+		Watches(
+			&codebaseApi.GitServer{},
+			handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, gitServer client.Object) []reconcile.Request {
+				return r.unfinishedBranches(ctx, gitServer, pause)
+			}),
+			builder.WithPredicates(codebasepredicate.GitServerCorrected()),
+		).
 		WithOptions(controller.Options{
 			MaxConcurrentReconciles: maxConcurrentReconciles,
 		}).
@@ -94,6 +102,51 @@ func (r *ReconcileCodebaseBranch) SetupWithManager(mgr ctrl.Manager, maxConcurre
 	}
 
 	return nil
+}
+
+func (r *ReconcileCodebaseBranch) unfinishedBranches(
+	ctx context.Context,
+	gitServer client.Object,
+	pause *codebasepredicate.Pause,
+) []reconcile.Request {
+	log := ctrl.LoggerFrom(ctx).WithValues("gitServer", gitServer.GetName())
+	inNamespace := client.InNamespace(gitServer.GetNamespace())
+
+	codebases := &codebaseApi.CodebaseList{}
+	if err := r.client.List(ctx, codebases, inNamespace); err != nil {
+		log.Error(err, "Failed to list Codebases of a changed GitServer")
+
+		return nil
+	}
+
+	onGitServer := make(map[string]bool)
+
+	for i := range codebases.Items {
+		if codebases.Items[i].Spec.GitServer == gitServer.GetName() {
+			onGitServer[codebases.Items[i].Name] = true
+		}
+	}
+
+	branches := &codebaseApi.CodebaseBranchList{}
+	if err := r.client.List(ctx, branches, inNamespace); err != nil {
+		log.Error(err, "Failed to list CodebaseBranches of a changed GitServer")
+
+		return nil
+	}
+
+	var requests []reconcile.Request
+
+	for i := range branches.Items {
+		branch := &branches.Items[i]
+
+		if onGitServer[branch.Spec.CodebaseName] &&
+			branch.Status.Status != model.StatusFinished &&
+			pause.Generic(event.GenericEvent{Object: branch}) {
+			requests = append(requests, reconcile.Request{NamespacedName: client.ObjectKeyFromObject(branch)})
+		}
+	}
+
+	return requests
 }
 
 // +kubebuilder:rbac:groups=v2.edp.epam.com,namespace=placeholder,resources=codebasebranches,verbs=get;list;watch;create;update;patch;delete

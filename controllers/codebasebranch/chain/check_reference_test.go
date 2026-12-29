@@ -65,14 +65,15 @@ func TestCheckReferenceExists_ServeRequest(t *testing.T) {
 						Namespace: "default",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						NameSshKeySecret: "test-ssh-key",
+						SecretRef: &codebaseApi.GitServerSecretRef{Name: "git-secret"},
 					},
 				},
 				&coreV1.Secret{
 					ObjectMeta: metav1.ObjectMeta{
-						Name:      "test-ssh-key",
+						Name:      "git-secret",
 						Namespace: "default",
 					},
+					Data: map[string][]byte{"token": []byte("tkn"), "username": []byte("bot")},
 				},
 			},
 			gitClient: func() gitproviderv2.Git {
@@ -117,14 +118,15 @@ func TestCheckReferenceExists_ServeRequest(t *testing.T) {
 						Namespace: "default",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						NameSshKeySecret: "test-ssh-key",
+						SecretRef: &codebaseApi.GitServerSecretRef{Name: "git-secret"},
 					},
 				},
 				&coreV1.Secret{
 					ObjectMeta: metav1.ObjectMeta{
-						Name:      "test-ssh-key",
+						Name:      "git-secret",
 						Namespace: "default",
 					},
+					Data: map[string][]byte{"token": []byte("tkn"), "username": []byte("bot")},
 				},
 			},
 			gitClient: func() gitproviderv2.Git {
@@ -169,14 +171,15 @@ func TestCheckReferenceExists_ServeRequest(t *testing.T) {
 						Namespace: "default",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						NameSshKeySecret: "test-ssh-key",
+						SecretRef: &codebaseApi.GitServerSecretRef{Name: "git-secret"},
 					},
 				},
 				&coreV1.Secret{
 					ObjectMeta: metav1.ObjectMeta{
-						Name:      "test-ssh-key",
+						Name:      "git-secret",
 						Namespace: "default",
 					},
+					Data: map[string][]byte{"token": []byte("tkn"), "username": []byte("bot")},
 				},
 			},
 			gitClient: func() gitproviderv2.Git {
@@ -304,45 +307,36 @@ func TestCheckReferenceExists_ServeRequest_ReferenceNotChecked(t *testing.T) {
 	}
 }
 
-func TestCheckReferenceExists_ServeRequest_GitServerMode(t *testing.T) {
+func TestCheckReferenceExists_ServeRequest_SecretRef(t *testing.T) {
 	scheme := runtime.NewScheme()
 	require.NoError(t, codebaseApi.AddToScheme(scheme))
 	require.NoError(t, coreV1.AddToScheme(scheme))
 
 	tests := []struct {
-		name       string
-		spec       codebaseApi.GitServerSpec
-		wantURL    string
-		wantConfig gitproviderv2.Config
+		name        string
+		spec        codebaseApi.GitServerSpec
+		wantConfigs []gitproviderv2.Config
+		wantErr     string
 	}{
 		{
-			name: "secretRef: HTTPS with the secret username and token, id_rsa ignored",
+			name: "secretRef: HTTPS with the secret username and token",
 			spec: codebaseApi.GitServerSpec{
 				GitProvider: codebaseApi.GitProviderGitlab,
 				GitHost:     "gitlab.example.com",
 				HttpsPort:   443,
 				SecretRef:   &codebaseApi.GitServerSecretRef{Name: "secret"},
 			},
-			wantURL: "https://gitlab.example.com/group/test-app.git",
-			wantConfig: gitproviderv2.Config{
-				Token:    "tkn",
-				Username: "bot",
-			},
+			wantConfigs: []gitproviderv2.Config{{Token: "tkn", Username: "bot"}},
 		},
 		{
-			name: "nameSshKeySecret: SSH with gitUser, port 22 without sshPort",
+			name: "legacy GitServer: no Git operation",
 			spec: codebaseApi.GitServerSpec{
 				GitProvider:      codebaseApi.GitProviderGitlab,
 				GitHost:          "gitlab.example.com",
-				GitUser:          "git",
 				HttpsPort:        443,
 				NameSshKeySecret: "secret",
 			},
-			wantURL: "git@gitlab.example.com:group/test-app.git",
-			wantConfig: gitproviderv2.Config{
-				SSHKey:  "ssh-key",
-				SSHUser: "git",
-			},
+			wantErr: "GitServer gitserver has no secretRef: set spec.secretRef.name, see the GitServer status",
 		},
 	}
 
@@ -361,7 +355,6 @@ func TestCheckReferenceExists_ServeRequest_GitServerMode(t *testing.T) {
 				Data: map[string][]byte{
 					"token":    []byte("tkn"),
 					"username": []byte("bot"),
-					"id_rsa":   []byte("ssh-key"),
 				},
 			}
 			branch := &codebaseApi.CodebaseBranch{
@@ -374,7 +367,11 @@ func TestCheckReferenceExists_ServeRequest_GitServerMode(t *testing.T) {
 			}
 
 			git := gitServerMocks.NewMockGit(t)
-			git.EXPECT().ResolveRemoteReference(testifymock.Anything, tt.wantURL, "v1.0.0").Return("abc", nil)
+			if tt.wantErr == "" {
+				git.EXPECT().
+					ResolveRemoteReference(testifymock.Anything, "https://gitlab.example.com/group/test-app.git", "v1.0.0").
+					Return("abc", nil)
+			}
 
 			var configs []gitproviderv2.Config
 
@@ -387,8 +384,16 @@ func TestCheckReferenceExists_ServeRequest_GitServerMode(t *testing.T) {
 				},
 			}.ServeRequest(context.Background(), branch)
 
+			assert.Equal(t, tt.wantConfigs, configs)
+
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				assert.Contains(t, branch.Status.DetailedMessage, tt.wantErr)
+
+				return
+			}
+
 			require.NoError(t, err)
-			assert.Equal(t, []gitproviderv2.Config{tt.wantConfig}, configs)
 		})
 	}
 }

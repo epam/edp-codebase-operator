@@ -73,18 +73,14 @@ func httpsGitServer(provider string, httpsPort int32) *codebaseApi.GitServer {
 	}
 }
 
-func legacyGitServer(provider, host string, sshPort int32) *codebaseApi.GitServer {
-	return &codebaseApi.GitServer{
-		ObjectMeta: metaV1.ObjectMeta{Name: "git-server", Namespace: namespace},
-		Spec: codebaseApi.GitServerSpec{
-			GitHost:          host,
-			GitProvider:      provider,
-			GitUser:          "git",
-			HttpsPort:        443,
-			SshPort:          sshPort,
-			NameSshKeySecret: secretName,
-		},
-	}
+func legacyGitServer(provider string) *codebaseApi.GitServer {
+	gitServer := httpsGitServer(provider, 443)
+	gitServer.Spec.SecretRef = nil
+	gitServer.Spec.NameSshKeySecret = secretName
+	gitServer.Spec.GitUser = "git"
+	gitServer.Spec.SshPort = 22
+
+	return gitServer
 }
 
 func TestAccess_SecretRef(t *testing.T) {
@@ -94,17 +90,19 @@ func TestAccess_SecretRef(t *testing.T) {
 		"token":        "tkn",
 		"username":     "bot",
 		"secretString": "hook-secret",
-		"id_rsa":       "ssh-key",
 	})
 	factory := &gitFactory{git: gitmocks.NewMockGit(t)}
 	factory.git.(*gitmocks.MockGit).EXPECT().
 		ListRemoteBranches(context.Background(), "https://git.example.com/group/app.git").
 		Return([]string{"main"}, nil)
 
-	access := gitaccess.NewResolver(newClient(t, secret), factory.new).
-		Resolve(httpsGitServer(codebaseApi.GitProviderGitlab, 443))
+	gitServer := httpsGitServer(codebaseApi.GitProviderGitlab, 443)
+	gitServer.Spec.NameSshKeySecret = "absent-secret"
+	gitServer.Spec.GitUser = "other-user"
+	gitServer.Spec.SshPort = 1
 
-	assert.Equal(t, codebaseApi.GitServerModeHTTPS, access.Mode())
+	access := gitaccess.NewResolver(newClient(t, secret), factory.new).Resolve(gitServer)
+
 	assert.Equal(t, secretName, access.SecretName())
 	assert.Equal(t, "https://git.example.com/group/app.git", access.RepositoryURL("/group/app"))
 	assert.Equal(t, "https://git.example.com/group/app.git", access.RepositoryURL("group/app"))
@@ -129,92 +127,6 @@ func TestAccess_SecretRef_URLHasPortWhenNot443(t *testing.T) {
 		Resolve(httpsGitServer(codebaseApi.GitProviderGitlab, 8443))
 
 	assert.Equal(t, "https://git.example.com:8443/group/app.git", access.RepositoryURL("group/app"))
-}
-
-func TestAccess_LegacyGitServer(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name      string
-		gitServer *codebaseApi.GitServer
-		wantURL   string
-		wantSSH   gitaccess.SSH
-	}{
-		{
-			name:      "gitlab without sshPort uses port 22",
-			gitServer: legacyGitServer(codebaseApi.GitProviderGitlab, "git.example.com", 0),
-			wantURL:   "git@git.example.com:group/app.git",
-			wantSSH:   gitaccess.SSH{Host: "git.example.com", Port: 22, User: "git", Key: "ssh-key"},
-		},
-		{
-			name:      "gitlab keeps its sshPort",
-			gitServer: legacyGitServer(codebaseApi.GitProviderGitlab, "git.example.com", 2222),
-			wantURL:   "git@git.example.com:group/app.git",
-			wantSSH:   gitaccess.SSH{Host: "git.example.com", Port: 2222, User: "git", Key: "ssh-key"},
-		},
-		{
-			name:      "bitbucket cloud without sshPort uses port 22 of the SSH host",
-			gitServer: legacyGitServer(codebaseApi.GitProviderBitbucket, "bitbucket.org", 0),
-			wantURL:   "git@ssh.bitbucket.org:group/app.git",
-			wantSSH:   gitaccess.SSH{Host: "ssh.bitbucket.org", Port: 22, User: "git", Key: "ssh-key"},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			// username is the HTTPS Git user: never the SSH user.
-			secret := gitServerSecret(map[string]string{
-				"token":        "tkn",
-				"username":     "bot",
-				"secretString": "hook-secret",
-				"id_rsa":       "ssh-key",
-			})
-			factory := &gitFactory{git: gitmocks.NewMockGit(t)}
-			factory.git.(*gitmocks.MockGit).EXPECT().
-				ListRemoteBranches(context.Background(), tt.wantURL).
-				Return(nil, nil)
-
-			access := gitaccess.NewResolver(newClient(t, secret), factory.new).Resolve(tt.gitServer)
-
-			assert.Equal(t, codebaseApi.GitServerModeSSH, access.Mode())
-			assert.Equal(t, secretName, access.SecretName())
-			assert.Equal(t, tt.wantURL, access.RepositoryURL("/group/app"))
-
-			_, err := access.Git().ListRemoteBranches(context.Background(), access.RepositoryURL("group/app"))
-			require.NoError(t, err)
-			assert.Equal(t, []gitproviderv2.Config{{
-				SSHKey:  "ssh-key",
-				SSHUser: "git",
-			}}, factory.configs)
-
-			creds, err := access.Credentials(context.Background())
-			require.NoError(t, err)
-			assert.Equal(t, gitaccess.Credentials{Token: "tkn", WebhookSecret: "hook-secret", SSH: tt.wantSSH}, creds)
-		})
-	}
-}
-
-func TestAccess_LegacyGitServer_TokenOnlySecretStaysOnSSH(t *testing.T) {
-	t.Parallel()
-
-	factory := &gitFactory{git: gitmocks.NewMockGit(t)}
-	factory.git.(*gitmocks.MockGit).EXPECT().
-		ListRemoteBranches(context.Background(), "git@git.example.com:group/app.git").
-		Return(nil, nil)
-
-	access := gitaccess.NewResolver(
-		newClient(t, gitServerSecret(map[string]string{"token": "tkn", "username": "bot"})),
-		factory.new,
-	).Resolve(legacyGitServer(codebaseApi.GitProviderGitlab, "git.example.com", 22))
-
-	assert.Equal(t, "git@git.example.com:group/app.git", access.RepositoryURL("group/app"))
-
-	_, err := access.Git().ListRemoteBranches(context.Background(), access.RepositoryURL("group/app"))
-	require.NoError(t, err)
-	assert.Empty(t, factory.configs[0].Token)
-	assert.Empty(t, factory.configs[0].Username)
 }
 
 func TestAccess_ReadsSecretForEachOperation(t *testing.T) {
@@ -260,39 +172,59 @@ func TestAccess_SecretNotFound(t *testing.T) {
 	assert.Empty(t, factory.configs)
 }
 
-func TestAccess_NoSecretField(t *testing.T) {
+func TestAccess_RefusedGitServer(t *testing.T) {
 	t.Parallel()
 
-	gitServer := legacyGitServer(codebaseApi.GitProviderGitlab, "git.example.com", 22)
-	gitServer.Spec.NameSshKeySecret = ""
+	const (
+		hostNameRule  = "GitServer git-server: spec.gitHost must be a host name, without a scheme, a path or credentials"
+		bitbucketRule = "GitServer git-server: spec.gitHost must be bitbucket.org for Bitbucket"
+		noSecretRef   = "GitServer git-server has no secretRef: set spec.secretRef.name, see the GitServer status"
+	)
 
-	access := gitaccess.NewResolver(newClient(t), gitproviderv2.NewGitProviderFactory).Resolve(gitServer)
+	withHost := func(provider, gitHost string) *codebaseApi.GitServer {
+		gitServer := httpsGitServer(provider, 443)
+		gitServer.Spec.GitHost = gitHost
 
-	const wantErr = "GitServer git-server has no secretRef"
+		return gitServer
+	}
 
-	require.EqualError(t, access.CheckSecret(context.Background()), wantErr)
-	require.EqualError(t, access.Git().Push(context.Background(), "/work"), wantErr)
-}
-
-func TestAccess_RefusedGitHost(t *testing.T) {
-	t.Parallel()
-
-	const hostNameRule = "GitServer git-server: spec.gitHost must be a host name, without a scheme, a path or credentials"
+	noSecretName := legacyGitServer(codebaseApi.GitProviderGerrit)
+	noSecretName.Spec.NameSshKeySecret = ""
 
 	tests := []struct {
-		name     string
-		provider string
-		gitHost  string
-		wantErr  string
+		name      string
+		gitServer *codebaseApi.GitServer
+		wantErr   string
 	}{
-		{name: "scheme", provider: codebaseApi.GitProviderGitlab, gitHost: "http://git.example.com", wantErr: hostNameRule},
-		{name: "path", provider: codebaseApi.GitProviderGerrit, gitHost: "git.example.com/git", wantErr: hostNameRule},
-		{name: "credentials", provider: codebaseApi.GitProviderGithub, gitHost: "u:p@git.example.com", wantErr: hostNameRule},
 		{
-			name:     "other Bitbucket host",
-			provider: codebaseApi.GitProviderBitbucket,
-			gitHost:  "ssh.bitbucket.org",
-			wantErr:  "GitServer git-server: spec.gitHost must be bitbucket.org for Bitbucket",
+			name:      "scheme",
+			gitServer: withHost(codebaseApi.GitProviderGitlab, "http://git.example.com"),
+			wantErr:   hostNameRule,
+		},
+		{
+			name:      "path",
+			gitServer: withHost(codebaseApi.GitProviderGerrit, "git.example.com/git"),
+			wantErr:   hostNameRule,
+		},
+		{
+			name:      "credentials",
+			gitServer: withHost(codebaseApi.GitProviderGithub, "u:p@git.example.com"),
+			wantErr:   hostNameRule,
+		},
+		{
+			name:      "other Bitbucket host",
+			gitServer: withHost(codebaseApi.GitProviderBitbucket, "git.example.com"),
+			wantErr:   bitbucketRule,
+		},
+		{
+			name:      "legacy GitServer",
+			gitServer: legacyGitServer(codebaseApi.GitProviderGitlab),
+			wantErr:   noSecretRef,
+		},
+		{
+			name:      "no secret name",
+			gitServer: noSecretName,
+			wantErr:   noSecretRef,
 		},
 	}
 
@@ -304,10 +236,10 @@ func TestAccess_RefusedGitHost(t *testing.T) {
 			factory := &gitFactory{git: gitmocks.NewMockGit(t)}
 			secret := gitServerSecret(map[string]string{"token": "tkn", "username": "bot", "secretString": "s"})
 
-			gitServer := httpsGitServer(tt.provider, 443)
-			gitServer.Spec.GitHost = tt.gitHost
+			require.EqualError(t, gitaccess.Check(tt.gitServer), tt.wantErr)
 
-			access := gitaccess.NewResolver(newClient(t, secret), factory.new).Resolve(gitServer)
+			access := gitaccess.NewResolver(newClient(t, secret), factory.new).Resolve(tt.gitServer)
+			assert.Empty(t, access.SecretName())
 
 			creds, err := access.Credentials(ctx)
 			require.EqualError(t, err, tt.wantErr)
@@ -328,7 +260,10 @@ func TestCheckGitHost_BitbucketIgnoresCase(t *testing.T) {
 	t.Parallel()
 
 	for _, gitHost := range []string{"bitbucket.org", "Bitbucket.org"} {
-		require.NoError(t, gitaccess.CheckGitHost(legacyGitServer(codebaseApi.GitProviderBitbucket, gitHost, 22)))
+		gitServer := httpsGitServer(codebaseApi.GitProviderBitbucket, 443)
+		gitServer.Spec.GitHost = gitHost
+
+		require.NoError(t, gitaccess.CheckGitHost(gitServer))
 	}
 }
 
@@ -425,7 +360,7 @@ func TestAccess_HTTPS(t *testing.T) {
 		{
 			name:      "gerrit with secretRef",
 			gitServer: httpsGitServer(codebaseApi.GitProviderGerrit, 443),
-			data:      map[string]string{"token": "tkn", "username": "bot", "secretString": "s", "id_rsa": "ssh-key"},
+			data:      map[string]string{"token": "tkn", "username": "bot", "secretString": "s"},
 			want:      gitaccess.HTTPS{URL: "https://git.example.com", Username: "bot", Token: "tkn"},
 		},
 		{
@@ -439,12 +374,6 @@ func TestAccess_HTTPS(t *testing.T) {
 			gitServer: httpsGitServer(codebaseApi.GitProviderGerrit, 443),
 			data:      map[string]string{"token": "", "username": "bot"},
 			wantErr:   "GitServer secret git-secret has no value for required keys: token",
-		},
-		{
-			name:      "nameSshKeySecret",
-			gitServer: legacyGitServer(codebaseApi.GitProviderGitlab, "git.example.com", 22),
-			data:      map[string]string{"token": "tkn", "username": "bot", "id_rsa": "ssh-key"},
-			wantErr:   "GitServer git-server has no secretRef: HTTPS needs it",
 		},
 	}
 

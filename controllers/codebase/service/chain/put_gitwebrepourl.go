@@ -41,7 +41,7 @@ func (s *PutGitWebRepoUrl) ServeRequest(ctx context.Context, codebase *codebaseA
 		)
 	}
 
-	if err := gitaccess.CheckGitHost(gitServer); err != nil {
+	if err := gitaccess.Check(gitServer); err != nil {
 		return s.processCodebaseError(codebase, err)
 	}
 

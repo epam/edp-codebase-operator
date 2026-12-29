@@ -220,12 +220,7 @@ func newGerritCodebase(t *testing.T, strategy codebaseApi.Strategy) *gerritCodeb
 		func(*codebaseApi.GitServer, string) (gitprovider.GitProjectProvider, error) {
 			return mocks.NewMockGitProjectProvider(t), nil
 		},
-		func(cfg gitproviderv2.Config) gitproviderv2.Git {
-			assert.Empty(t, cfg.SSHKey)
-			assert.Empty(t, cfg.SSHUser)
-
-			return gitproviderv2.NewGitProviderFactory(cfg)
-		},
+		gitproviderv2.NewGitProviderFactory,
 	)
 
 	return c

@@ -50,18 +50,30 @@ func emptyUploadPackAdvertisement(t *testing.T) []byte {
 	return bts
 }
 
+// http.DefaultTransport trusts the server until the end of the test: the caller must not be a parallel test.
+func newTLSServer(t *testing.T, handler http.HandlerFunc) *httptest.Server {
+	t.Helper()
+
+	s := httptest.NewTLSServer(handler)
+	t.Cleanup(s.Close)
+
+	defaultTransport := http.DefaultTransport
+	http.DefaultTransport = s.Client().Transport
+
+	t.Cleanup(func() { http.DefaultTransport = defaultTransport })
+
+	return s
+}
+
 func staticResponseServer(t *testing.T, bts []byte) *httptest.Server {
 	t.Helper()
 
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return newTLSServer(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 
 		_, err := w.Write(bts)
 		assert.NoError(t, err, "failed to write response")
-	}))
-	t.Cleanup(s.Close)
-
-	return s
+	})
 }
 
 func uploadPackServer(t *testing.T) *httptest.Server {
@@ -125,7 +137,7 @@ func receivePackServer(
 	postBody := &bytes.Buffer{}
 	postCount := new(int)
 
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	s := newTLSServer(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
 			*postCount++
 
@@ -147,8 +159,7 @@ func receivePackServer(
 
 		_, err := w.Write(adv)
 		assert.NoError(t, err, "failed to write advertisement")
-	}))
-	t.Cleanup(s.Close)
+	})
 
 	return s, postBody, postCount
 }

@@ -24,20 +24,10 @@ type ActionLog struct {
 type GitServer struct {
 	GitHost     string
 	GitProvider string
-	GitUser     string
 	HttpsPort   int32
-	SshPort     int32
 	ActionLog   ActionLog
 	Namespace   string
 	Name        string
-}
-
-type RepositoryData struct {
-	User          string
-	Key           string
-	Port          int32
-	RepositoryUrl string
-	FolderToClone string
 }
 
 func ConvertToGitServer(k8sObj *codebaseApi.GitServer) *GitServer {
@@ -48,9 +38,7 @@ func ConvertToGitServer(k8sObj *codebaseApi.GitServer) *GitServer {
 	return &GitServer{
 		GitHost:     spec.GitHost,
 		GitProvider: spec.GitProvider,
-		GitUser:     spec.GitUser,
 		HttpsPort:   spec.HttpsPort,
-		SshPort:     spec.SshPort,
 		Namespace:   k8sObj.Namespace,
 		Name:        k8sObj.Name,
 	}
