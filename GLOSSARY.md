@@ -47,7 +47,7 @@ _Avoid_: deleted branch, orphan branch
 ## Git servers
 
 **GitServer**:
-One Git host the platform talks to: Git provider, host, SSH and HTTPS ports, Git user, and the GitServer secret.
+One Git host the platform talks to: Git provider, host, HTTPS port and the GitServer secret.
 _Avoid_: VCS, SCM, Git provider (for the resource)
 
 **Git provider**:
@@ -55,19 +55,19 @@ The kind of Git host: `gerrit`, `github`, `gitlab` or `bitbucket`. It selects th
 _Avoid_: VCS type, platform
 
 **GitServer secret**:
-The one Secret a GitServer authenticates with. It holds `token` (the raw credential: HTTPS Git password and API token), `username` (the HTTPS Git user), `secretString` (webhook secret) and, on a legacy GitServer, `id_rsa` (SSH key). Each key means the same for GitHub, GitLab, Bitbucket and Gerrit. Whoever creates the Secret writes it; the platform only reads it.
-_Avoid_: SSH key secret, credentials secret
+The one Secret a GitServer authenticates with. It holds `token` (the raw credential: HTTPS Git password and API token), `username` (the HTTPS Git user) and `secretString` (webhook secret). Each key means the same for GitHub, GitLab, Bitbucket and Gerrit. Whoever creates the Secret writes it; the platform only reads it.
+_Avoid_: credentials secret
 
 **Legacy GitServer**:
-A GitLab or Bitbucket GitServer with `nameSshKeySecret` and no `secretRef`. It always uses SSH for Git, with the user from `gitUser`. GitHub has no legacy GitServer: it connects through a GitHub App only. Gerrit has none: it connects over HTTPS only.
-_Avoid_: SSH GitServer, old GitServer
+A GitServer without `secretRef`, from a release before 3.18; it does not work, and its status has the correction.
+_Avoid_: old GitServer
 
 **Webhook**:
 The per-repository hook the operator registers on the Git host so push and pull request events reach the codebase's EventListener; it is signed with `secretString`.
 _Avoid_: hook (alone), trigger
 
 **GitHub App**:
-A GitHub identity installed on an organization or account that a GitHub GitServer authenticates as, in place of a personal token and SSH key. It acts as `<app>[bot]`. The only auth for GitHub GitServers.
+A GitHub identity installed on an organization or account that a GitHub GitServer authenticates as, in place of a personal token. It acts as `<app>[bot]`. The only auth for GitHub GitServers.
 _Avoid_: bot user, OAuth app, service account
 
 **Installation token**:
