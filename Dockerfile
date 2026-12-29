@@ -5,14 +5,13 @@ ARG TARGETARCH
 ENV ASSETS_DIR=/usr/local/bin \
     HOME=/home/codebase-operator \
     OPERATOR=/usr/local/bin/codebase-operator \
-    SSH_KNOWN_HOSTS=/etc/codebase-operator/ssh/ssh_known_hosts \
     USER_NAME=codebase-operator \
     USER_UID=1001
 
 # Alpine keeps only the latest build of a package per branch: pin minors (~=), not builds, and bump them with the FROM branch.
 # apk upgrade also brings the base image's CA bundle up to date.
 RUN apk upgrade --no-cache && \
-    apk add --no-cache git~=2.54 openssh-client~=10.3
+    apk add --no-cache git~=2.54
 
 RUN adduser -h ${HOME} -s /bin/ash -D -u ${USER_UID} codebase-operator
 
