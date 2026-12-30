@@ -289,5 +289,5 @@ type CodebaseList struct {
 }
 
 func init() {
-	SchemeBuilder.Register(&Codebase{}, &CodebaseList{})
+	SchemeBuilder.Register(addKnownTypes(&Codebase{}, &CodebaseList{}))
 }

@@ -26,14 +26,14 @@ func TestCodebaseWebhook_ValidateCreate(t *testing.T) {
 		name    string
 		client  client.Client
 		ctx     context.Context
-		obj     runtime.Object
+		obj     *codebaseApi.Codebase
 		wantErr require.ErrorAssertionFunc
 	} {
 		return struct {
 			name    string
 			client  client.Client
 			ctx     context.Context
-			obj     runtime.Object
+			obj     *codebaseApi.Codebase
 			wantErr require.ErrorAssertionFunc
 		}{
 			name: name,
@@ -80,7 +80,7 @@ func TestCodebaseWebhook_ValidateCreate(t *testing.T) {
 		name    string
 		client  client.Client
 		ctx     context.Context
-		obj     runtime.Object
+		obj     *codebaseApi.Codebase
 		wantErr require.ErrorAssertionFunc
 	}{
 		makeGitUrlPathExistsTestCase("should return error if GitUrlPath already exists", "user/repo"),
@@ -161,23 +161,6 @@ func TestCodebaseWebhook_ValidateCreate(t *testing.T) {
 
 				require.Contains(t, err.Error(), "gitUrlPath .git is invalid")
 			},
-		},
-		{
-			name:   "skip validation - wrong object",
-			client: fake.NewClientBuilder().WithScheme(scheme).Build(),
-			ctx: admission.NewContextWithRequest(context.Background(), admission.Request{
-				AdmissionRequest: v1.AdmissionRequest{
-					Name:      "codebase",
-					Namespace: "default",
-				},
-			}),
-			obj: &codebaseApi.CodebaseBranch{
-				ObjectMeta: metaV1.ObjectMeta{
-					Name:      "branch",
-					Namespace: "default",
-				},
-			},
-			wantErr: require.NoError,
 		},
 		{
 			name: "nil GitUrlPath in existing codebase",
@@ -313,8 +296,8 @@ func TestCodebaseValidationWebhook_ValidateUpdate(t *testing.T) {
 	tests := []struct {
 		name    string
 		ctx     context.Context
-		newObj  runtime.Object
-		oldObj  runtime.Object
+		newObj  *codebaseApi.Codebase
+		oldObj  *codebaseApi.Codebase
 		wantErr require.ErrorAssertionFunc
 	}{
 		{
@@ -356,6 +339,7 @@ func TestCodebaseValidationWebhook_ValidateUpdate(t *testing.T) {
 					Lang:     "java",
 				},
 			},
+			oldObj: &codebaseApi.Codebase{},
 			wantErr: func(t require.TestingT, err error, _ ...any) {
 				require.Error(t, err)
 
@@ -380,6 +364,7 @@ func TestCodebaseValidationWebhook_ValidateUpdate(t *testing.T) {
 					Lang:     "lang",
 				},
 			},
+			oldObj: &codebaseApi.Codebase{},
 			wantErr: func(t require.TestingT, err error, _ ...any) {
 				require.Error(t, err)
 
@@ -483,6 +468,19 @@ func TestCodebaseValidationWebhook_ValidateUpdate(t *testing.T) {
 					},
 				},
 			},
+			oldObj: &codebaseApi.Codebase{
+				ObjectMeta: metaV1.ObjectMeta{
+					Name:      "codebase",
+					Namespace: "default",
+				},
+				Spec: codebaseApi.CodebaseSpec{
+					Strategy: codebaseApi.Import,
+					Lang:     "java",
+					Versioning: codebaseApi.Versioning{
+						Type: codebaseApi.VersioningTypDefault,
+					},
+				},
+			},
 			wantErr: require.NoError,
 		},
 	}
@@ -504,7 +502,7 @@ func TestCodebaseValidationWebhook_ValidateDelete(t *testing.T) {
 	tests := []struct {
 		name    string
 		ctx     context.Context
-		obj     runtime.Object
+		obj     *codebaseApi.Codebase
 		wantErr require.ErrorAssertionFunc
 	}{
 		{

@@ -262,5 +262,5 @@ type GitServerList struct {
 }
 
 func init() {
-	SchemeBuilder.Register(&GitServer{}, &GitServerList{})
+	SchemeBuilder.Register(addKnownTypes(&GitServer{}, &GitServerList{}))
 }

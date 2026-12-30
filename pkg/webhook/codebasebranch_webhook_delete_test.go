@@ -12,7 +12,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/utils/ptr"
-	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	pipelineApi "github.com/epam/edp-cd-pipeline-operator/v2/api/v1"
@@ -106,7 +105,7 @@ func TestCodebaseBranchValidationWebhook_ValidateDelete_BranchInUse(t *testing.T
 				WithRuntimeObjects(tt.objects...).
 				Build()
 
-			w := NewCodebaseBranchValidationWebhook(k8sClient, ctrl.Log)
+			w := NewCodebaseBranchValidationWebhook(k8sClient)
 
 			_, err := w.ValidateDelete(context.Background(), deleteWebhookBranch())
 
@@ -139,7 +138,7 @@ func TestCodebaseBranchValidationWebhook_ValidateDelete_StatusError(t *testing.T
 			WithRuntimeObjects(objects...).
 			Build()
 
-		w := NewCodebaseBranchValidationWebhook(k8sClient, ctrl.Log)
+		w := NewCodebaseBranchValidationWebhook(k8sClient)
 
 		_, err := w.ValidateDelete(context.Background(), deleteWebhookBranch())
 		require.Error(t, err)
@@ -188,7 +187,7 @@ func TestCodebaseBranchValidationWebhook_ValidateDelete_StatusError(t *testing.T
 			WithRuntimeObjects(objects...).
 			Build()
 
-		w := NewCodebaseBranchValidationWebhook(k8sClient, ctrl.Log)
+		w := NewCodebaseBranchValidationWebhook(k8sClient)
 
 		_, err := w.ValidateDelete(context.Background(), deleteWebhookBranch())
 		require.Error(t, err)

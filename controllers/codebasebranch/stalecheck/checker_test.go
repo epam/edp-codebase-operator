@@ -17,7 +17,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/client-go/tools/record"
+	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -93,7 +93,7 @@ func newChecker(
 	t *testing.T,
 	k8sClient client.Client,
 	gitClient gitproviderv2.Git,
-	recorder record.EventRecorder,
+	recorder events.EventRecorder,
 ) *Checker {
 	t.Helper()
 
@@ -130,7 +130,7 @@ func TestChecker_MarksMissingBranchStale(t *testing.T) {
 	gitClient := gitmocks.NewMockGit(t)
 	gitClient.On("ListRemoteBranches", mock.Anything, mock.Anything).Return([]string{"main"}, nil)
 
-	recorder := record.NewFakeRecorder(10)
+	recorder := events.NewFakeRecorder(10)
 
 	newChecker(t, k8sClient, gitClient, recorder).sweep(context.Background())
 
@@ -173,7 +173,7 @@ func TestChecker_ClearsStaleMarkWhenBranchReappears(t *testing.T) {
 	gitClient := gitmocks.NewMockGit(t)
 	gitClient.On("ListRemoteBranches", mock.Anything, mock.Anything).Return([]string{"main", "feature"}, nil)
 
-	recorder := record.NewFakeRecorder(10)
+	recorder := events.NewFakeRecorder(10)
 
 	newChecker(t, k8sClient, gitClient, recorder).sweep(context.Background())
 
@@ -203,7 +203,7 @@ func TestChecker_DoesNotMarkOnGitError(t *testing.T) {
 	gitClient := gitmocks.NewMockGit(t)
 	gitClient.On("ListRemoteBranches", mock.Anything, mock.Anything).Return(nil, assert.AnError)
 
-	newChecker(t, k8sClient, gitClient, record.NewFakeRecorder(10)).sweep(context.Background())
+	newChecker(t, k8sClient, gitClient, events.NewFakeRecorder(10)).sweep(context.Background())
 
 	updated := getBranch(t, k8sClient, "app-feature")
 	assert.Empty(t, updated.Status.Conditions)
@@ -227,7 +227,7 @@ func TestChecker_SkipsDefaultAndUnpushedBranches(t *testing.T) {
 	gitClient := gitmocks.NewMockGit(t)
 	gitClient.On("ListRemoteBranches", mock.Anything, mock.Anything).Return([]string{}, nil)
 
-	newChecker(t, k8sClient, gitClient, record.NewFakeRecorder(10)).sweep(context.Background())
+	newChecker(t, k8sClient, gitClient, events.NewFakeRecorder(10)).sweep(context.Background())
 
 	for _, name := range []string{"app-main", "app-new"} {
 		updated := getBranch(t, k8sClient, name)
@@ -253,7 +253,7 @@ func TestMarkAction_IdempotentWhenAlreadyStale(t *testing.T) {
 		WithStatusSubresource(branch).
 		Build()
 
-	recorder := record.NewFakeRecorder(10)
+	recorder := events.NewFakeRecorder(10)
 	action := NewMarkAction(k8sClient, recorder)
 
 	require.NoError(t, action.Apply(context.Background(), branch, Verdict{ExistsInGit: false}))
@@ -301,7 +301,7 @@ func TestChecker_RetainsStaleBranchUsedByCDPipeline(t *testing.T) {
 	gitClient := gitmocks.NewMockGit(t)
 	gitClient.On("ListRemoteBranches", mock.Anything, mock.Anything).Return([]string{"main"}, nil)
 
-	recorder := record.NewFakeRecorder(10)
+	recorder := events.NewFakeRecorder(10)
 
 	newChecker(t, k8sClient, gitClient, recorder).sweep(context.Background())
 
@@ -337,7 +337,7 @@ func TestChecker_DeletesUnusedStaleBranchUnderAutoStrategy(t *testing.T) {
 	gitClient := gitmocks.NewMockGit(t)
 	gitClient.On("ListRemoteBranches", mock.Anything, mock.Anything).Return([]string{"main"}, nil)
 
-	newChecker(t, k8sClient, gitClient, record.NewFakeRecorder(10)).sweep(context.Background())
+	newChecker(t, k8sClient, gitClient, events.NewFakeRecorder(10)).sweep(context.Background())
 
 	err := k8sClient.Get(context.Background(),
 		client.ObjectKey{Namespace: testNamespace, Name: "app-feature"}, &codebaseApi.CodebaseBranch{})
@@ -369,7 +369,7 @@ func TestChecker_MarkStrategyIgnoresDeploymentUsage(t *testing.T) {
 	gitClient := gitmocks.NewMockGit(t)
 	gitClient.On("ListRemoteBranches", mock.Anything, mock.Anything).Return([]string{"main"}, nil)
 
-	recorder := record.NewFakeRecorder(10)
+	recorder := events.NewFakeRecorder(10)
 
 	newChecker(t, k8sClient, gitClient, recorder).sweep(context.Background())
 
@@ -417,7 +417,7 @@ func TestChecker_SkipsSweepWhenUsageCannotBeResolved(t *testing.T) {
 
 	gitClient := gitmocks.NewMockGit(t)
 
-	newChecker(t, k8sClient, gitClient, record.NewFakeRecorder(10)).sweep(context.Background())
+	newChecker(t, k8sClient, gitClient, events.NewFakeRecorder(10)).sweep(context.Background())
 
 	// Neither deleted nor marked: the sweep returned before applying any verdict.
 	untouched := getBranch(t, k8sClient, "app-feature")
@@ -441,7 +441,7 @@ func TestChecker_SecretRef(t *testing.T) {
 		return gitClient
 	}
 
-	recorder := record.NewFakeRecorder(10)
+	recorder := events.NewFakeRecorder(10)
 	mark := NewMarkAction(k8sClient, recorder)
 	checker := NewChecker(k8sClient, testNamespace, 0, factory, mark, NewCleanupAction(k8sClient, recorder, mark))
 
@@ -478,7 +478,7 @@ func TestChecker_RefusedGitServer(t *testing.T) {
 
 			logger := funcr.New(func(prefix, args string) { fmt.Fprintln(&logs, prefix, args) }, funcr.Options{})
 
-			newChecker(t, k8sClient, gitmocks.NewMockGit(t), record.NewFakeRecorder(10)).
+			newChecker(t, k8sClient, gitmocks.NewMockGit(t), events.NewFakeRecorder(10)).
 				sweep(ctrl.LoggerInto(context.Background(), logger))
 
 			assert.Contains(t, logs.String(), tt.wantLog)

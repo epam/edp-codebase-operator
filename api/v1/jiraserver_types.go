@@ -58,5 +58,5 @@ type JiraServerList struct {
 }
 
 func init() {
-	SchemeBuilder.Register(&JiraServer{}, &JiraServerList{})
+	SchemeBuilder.Register(addKnownTypes(&JiraServer{}, &JiraServerList{}))
 }

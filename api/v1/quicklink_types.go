@@ -49,5 +49,5 @@ type QuickLinkList struct {
 }
 
 func init() {
-	SchemeBuilder.Register(&QuickLink{}, &QuickLinkList{})
+	SchemeBuilder.Register(addKnownTypes(&QuickLink{}, &QuickLinkList{}))
 }

@@ -61,5 +61,5 @@ type CodebaseImageStreamList struct {
 }
 
 func init() {
-	SchemeBuilder.Register(&CodebaseImageStream{}, &CodebaseImageStreamList{})
+	SchemeBuilder.Register(addKnownTypes(&CodebaseImageStream{}, &CodebaseImageStreamList{}))
 }

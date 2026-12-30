@@ -69,5 +69,5 @@ type JiraIssueMetadataList struct {
 }
 
 func init() {
-	SchemeBuilder.Register(&JiraIssueMetadata{}, &JiraIssueMetadataList{})
+	SchemeBuilder.Register(addKnownTypes(&JiraIssueMetadata{}, &JiraIssueMetadataList{}))
 }

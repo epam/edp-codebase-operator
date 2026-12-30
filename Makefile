@@ -151,7 +151,7 @@ install: manifests kustomize ## Install CRDs into the K8s cluster specified in ~
 
 ## Tool Versions
 KUSTOMIZE_VERSION ?= v5.6.0
-CONTROLLER_TOOLS_VERSION ?= v0.19.0
+CONTROLLER_TOOLS_VERSION ?= v0.21.0
 # gomod-version prints the version of module $(1) required by go.mod. It reads go.mod
 # directly, so it works without the Go toolchain (tools-key runs before Go is set up).
 gomod-version = $(shell awk -v m='$(1)' '$$1 == m {print $$2; exit} $$1 == "require" && $$2 == m {print $$3; exit}' go.mod)

@@ -7,10 +7,8 @@ import (
 
 	"github.com/go-logr/logr"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/webhook"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
 	v1 "github.com/epam/edp-codebase-operator/v2/api/v1"
@@ -35,8 +33,7 @@ func NewCodebaseValidationWebhook(k8sClient client.Client, log logr.Logger) *Cod
 
 // SetupWebhookWithManager sets up the webhook with the manager for Codebase CR.
 func (r *CodebaseValidationWebhook) SetupWebhookWithManager(mgr ctrl.Manager) error {
-	err := ctrl.NewWebhookManagedBy(mgr).
-		For(&v1.Codebase{}).
+	err := ctrl.NewWebhookManagedBy(mgr, &v1.Codebase{}).
 		WithValidator(r).
 		Complete()
 	if err != nil {
@@ -46,12 +43,12 @@ func (r *CodebaseValidationWebhook) SetupWebhookWithManager(mgr ctrl.Manager) er
 	return nil
 }
 
-var _ webhook.CustomValidator = &CodebaseValidationWebhook{}
+var _ admission.Validator[*v1.Codebase] = &CodebaseValidationWebhook{}
 
 // ValidateCreate is a webhook for validating the creation of the Codebase CR.
 func (r *CodebaseValidationWebhook) ValidateCreate(
 	ctx context.Context,
-	obj runtime.Object,
+	createdCodebase *v1.Codebase,
 ) (warnings admission.Warnings, err error) {
 	req, err := admission.RequestFromContext(ctx)
 	if err != nil {
@@ -59,13 +56,6 @@ func (r *CodebaseValidationWebhook) ValidateCreate(
 	}
 
 	r.log.Info("validate create", "name", req.Name)
-
-	createdCodebase, ok := obj.(*v1.Codebase)
-	if !ok {
-		r.log.Info("the wrong object given, skipping validation")
-
-		return nil, nil
-	}
 
 	if err = validateCodBaseName(createdCodebase.Name); err != nil {
 		return nil, err
@@ -120,7 +110,7 @@ func canonicalGitUrlPath(gitUrlPath string) string {
 // ValidateUpdate is a webhook for validating the updating of the Codebase CR.
 func (r *CodebaseValidationWebhook) ValidateUpdate(
 	ctx context.Context,
-	oldObj, newObj runtime.Object,
+	oldCodebase, updatedCodebase *v1.Codebase,
 ) (warnings admission.Warnings, err error) {
 	req, err := admission.RequestFromContext(ctx)
 	if err != nil {
@@ -129,14 +119,7 @@ func (r *CodebaseValidationWebhook) ValidateUpdate(
 
 	r.log.Info("validate update", "name", req.Name)
 
-	updatedCodebase, ok := newObj.(*v1.Codebase)
-	if !ok {
-		r.log.Info("the wrong object given, skipping validation")
-
-		return nil, nil
-	}
-
-	if err = checkLanguageOnUpdate(oldObj, updatedCodebase); err != nil {
+	if err = checkLanguageOnUpdate(oldCodebase, updatedCodebase); err != nil {
 		return nil, fmt.Errorf("codebase %s is invalid: %w", updatedCodebase.Name, err)
 	}
 
@@ -144,11 +127,11 @@ func (r *CodebaseValidationWebhook) ValidateUpdate(
 		return nil, fmt.Errorf("codebase %s is invalid: %w", updatedCodebase.Name, err)
 	}
 
-	if err = checkCloneSourceURLOnUpdate(oldObj, updatedCodebase); err != nil {
+	if err = checkCloneSourceURLOnUpdate(oldCodebase, updatedCodebase); err != nil {
 		return nil, fmt.Errorf("codebase %s is invalid: %w", updatedCodebase.Name, err)
 	}
 
-	if err = checkResourceProtectionFromModificationOnUpdate(oldObj, newObj); err != nil {
+	if err = checkResourceProtectionFromModificationOnUpdate(oldCodebase, updatedCodebase); err != nil {
 		return nil, err
 	}
 
@@ -157,9 +140,8 @@ func (r *CodebaseValidationWebhook) ValidateUpdate(
 
 // A Codebase with a stored language that the rule refuses must stay writable:
 // the operator removes its finalizer with an update.
-func checkLanguageOnUpdate(oldObj runtime.Object, updated *v1.Codebase) error {
-	old, ok := oldObj.(*v1.Codebase)
-	if ok && old.Spec.Lang == updated.Spec.Lang {
+func checkLanguageOnUpdate(old, updated *v1.Codebase) error {
+	if old.Spec.Lang == updated.Spec.Lang {
 		return nil
 	}
 
@@ -168,9 +150,8 @@ func checkLanguageOnUpdate(oldObj runtime.Object, updated *v1.Codebase) error {
 
 // A Codebase with a stored URL that the rule refuses must stay writable.
 // The ".git" suffix does not count: the operator rewrites it.
-func checkCloneSourceURLOnUpdate(oldObj runtime.Object, updated *v1.Codebase) error {
-	old, ok := oldObj.(*v1.Codebase)
-	if ok && old.Spec.Strategy == updated.Spec.Strategy &&
+func checkCloneSourceURLOnUpdate(old, updated *v1.Codebase) error {
+	if old.Spec.Strategy == updated.Spec.Strategy &&
 		util.TrimGitFromURL(util.CloneSourceURL(old)) == util.TrimGitFromURL(util.CloneSourceURL(updated)) {
 		return nil
 	}
@@ -181,7 +162,7 @@ func checkCloneSourceURLOnUpdate(oldObj runtime.Object, updated *v1.Codebase) er
 // ValidateDelete is a webhook for validating the deleting of the Codebase CR.
 func (r *CodebaseValidationWebhook) ValidateDelete(
 	ctx context.Context,
-	obj runtime.Object,
+	deletedCodebase *v1.Codebase,
 ) (warnings admission.Warnings, err error) {
 	req, err := admission.RequestFromContext(ctx)
 	if err != nil {
@@ -190,15 +171,8 @@ func (r *CodebaseValidationWebhook) ValidateDelete(
 
 	r.log.Info("validate delete", "name", req.Name)
 
-	if err = checkResourceProtectionFromModificationOnDelete(obj); err != nil {
+	if err = checkResourceProtectionFromModificationOnDelete(deletedCodebase); err != nil {
 		return nil, err
-	}
-
-	deletedCodebase, ok := obj.(*v1.Codebase)
-	if !ok {
-		r.log.Info("the wrong object given, skipping validation")
-
-		return nil, nil
 	}
 
 	refs, err := codebase.FindCodebaseUsage(ctx, r.client, deletedCodebase)

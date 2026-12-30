@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
-	"k8s.io/client-go/tools/record"
+	"k8s.io/client-go/tools/events"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
@@ -29,7 +29,7 @@ func TestCleanupAction_DeletesUnusedStaleBranch(t *testing.T) {
 		WithStatusSubresource(branch).
 		Build()
 
-	recorder := record.NewFakeRecorder(10)
+	recorder := events.NewFakeRecorder(10)
 	action := NewCleanupAction(k8sClient, recorder, NewMarkAction(k8sClient, recorder))
 
 	require.NoError(t, action.Apply(context.Background(), branch, Verdict{ExistsInGit: false}))
@@ -60,7 +60,7 @@ func TestCleanupAction_RetainsBranchUsedByCDPipeline(t *testing.T) {
 		WithStatusSubresource(branch).
 		Build()
 
-	recorder := record.NewFakeRecorder(10)
+	recorder := events.NewFakeRecorder(10)
 	action := NewCleanupAction(k8sClient, recorder, NewMarkAction(k8sClient, recorder))
 
 	verdict := Verdict{ExistsInGit: false, RetainedBy: "CDPipeline demo (inputDockerStreams)"}
@@ -95,7 +95,7 @@ func TestCleanupAction_ClearsMarkWhenBranchExists(t *testing.T) {
 		WithStatusSubresource(branch).
 		Build()
 
-	recorder := record.NewFakeRecorder(10)
+	recorder := events.NewFakeRecorder(10)
 	action := NewCleanupAction(k8sClient, recorder, NewMarkAction(k8sClient, recorder))
 
 	require.NoError(t, action.Apply(context.Background(), branch, Verdict{ExistsInGit: true}))

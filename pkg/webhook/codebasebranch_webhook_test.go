@@ -3,7 +3,6 @@ package webhook
 import (
 	"testing"
 
-	"github.com/go-logr/logr"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
@@ -26,7 +25,7 @@ func TestCodebaseBranchValidationWebhook_ValidateCreate(t *testing.T) {
 	}
 
 	type args struct {
-		obj runtime.Object
+		obj *codebaseApi.CodebaseBranch
 	}
 
 	tests := []struct {
@@ -35,18 +34,6 @@ func TestCodebaseBranchValidationWebhook_ValidateCreate(t *testing.T) {
 		args    args
 		wantErr require.ErrorAssertionFunc
 	}{
-		{
-			name: "should return nil when the object is not a CodebaseBranch",
-			fields: fields{
-				client: func(t *testing.T) client.Client {
-					return fake.NewClientBuilder().WithScheme(scheme).Build()
-				},
-			},
-			args: args{
-				obj: &codebaseApi.Codebase{},
-			},
-			wantErr: require.NoError,
-		},
 		{
 			name: "failed to list CodebaseBranch CRs",
 			fields: fields{
@@ -122,7 +109,7 @@ func TestCodebaseBranchValidationWebhook_ValidateCreate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			r := NewCodebaseBranchValidationWebhook(tt.fields.client(t), logr.Discard())
+			r := NewCodebaseBranchValidationWebhook(tt.fields.client(t))
 			gotWarnings, err := r.ValidateCreate(t.Context(), tt.args.obj)
 
 			assert.Nil(t, gotWarnings)
@@ -141,8 +128,8 @@ func TestCodebaseBranchValidationWebhook_ValidateUpdate(t *testing.T) {
 	}
 
 	type args struct {
-		oldObj runtime.Object
-		newObj runtime.Object
+		oldObj *codebaseApi.CodebaseBranch
+		newObj *codebaseApi.CodebaseBranch
 	}
 
 	tests := []struct {
@@ -193,7 +180,7 @@ func TestCodebaseBranchValidationWebhook_ValidateUpdate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			r := NewCodebaseBranchValidationWebhook(tt.fields.client(t), logr.Discard())
+			r := NewCodebaseBranchValidationWebhook(tt.fields.client(t))
 			gotWarnings, err := r.ValidateUpdate(t.Context(), tt.args.oldObj, tt.args.newObj)
 
 			assert.Nil(t, gotWarnings)
@@ -212,7 +199,7 @@ func TestCodebaseBranchValidationWebhook_ValidateDelete(t *testing.T) {
 	}
 
 	type args struct {
-		obj runtime.Object
+		obj *codebaseApi.CodebaseBranch
 	}
 
 	tests := []struct {
@@ -248,7 +235,7 @@ func TestCodebaseBranchValidationWebhook_ValidateDelete(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			r := NewCodebaseBranchValidationWebhook(tt.fields.client(t), logr.Discard())
+			r := NewCodebaseBranchValidationWebhook(tt.fields.client(t))
 			gotWarnings, err := r.ValidateDelete(t.Context(), tt.args.obj)
 
 			assert.Nil(t, gotWarnings)

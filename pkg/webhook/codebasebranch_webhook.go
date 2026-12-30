@@ -4,12 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/go-logr/logr"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/controller-runtime/pkg/webhook"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
 	v1 "github.com/epam/edp-codebase-operator/v2/api/v1"
@@ -21,18 +18,16 @@ import (
 // CodebaseBranchValidationWebhook is a webhook for validating CodebaseBranch CRD.
 type CodebaseBranchValidationWebhook struct {
 	client client.Client
-	log    logr.Logger
 }
 
 // NewCodebaseBranchValidationWebhook creates a new webhook for validating CodebaseBranch CR.
-func NewCodebaseBranchValidationWebhook(k8sClient client.Client, log logr.Logger) *CodebaseBranchValidationWebhook {
-	return &CodebaseBranchValidationWebhook{client: k8sClient, log: log.WithName("codebasebranch-webhook")}
+func NewCodebaseBranchValidationWebhook(k8sClient client.Client) *CodebaseBranchValidationWebhook {
+	return &CodebaseBranchValidationWebhook{client: k8sClient}
 }
 
 // SetupWebhookWithManager sets up the webhook with the manager for CodebaseBranch CR.
 func (r *CodebaseBranchValidationWebhook) SetupWebhookWithManager(mgr ctrl.Manager) error {
-	err := ctrl.NewWebhookManagedBy(mgr).
-		For(&v1.CodebaseBranch{}).
+	err := ctrl.NewWebhookManagedBy(mgr, &v1.CodebaseBranch{}).
 		WithValidator(r).
 		Complete()
 	if err != nil {
@@ -42,20 +37,13 @@ func (r *CodebaseBranchValidationWebhook) SetupWebhookWithManager(mgr ctrl.Manag
 	return nil
 }
 
-var _ webhook.CustomValidator = &CodebaseBranchValidationWebhook{}
+var _ admission.Validator[*v1.CodebaseBranch] = &CodebaseBranchValidationWebhook{}
 
 // ValidateCreate is a webhook for validating the creation of the CodebaseBranch CR.
 func (r *CodebaseBranchValidationWebhook) ValidateCreate(
 	ctx context.Context,
-	obj runtime.Object,
+	createdCodebaseBranch *v1.CodebaseBranch,
 ) (warnings admission.Warnings, err error) {
-	createdCodebaseBranch, ok := obj.(*v1.CodebaseBranch)
-	if !ok {
-		r.log.Info("The wrong object given, skipping validation")
-
-		return nil, nil
-	}
-
 	list := &v1.CodebaseBranchList{}
 	if err = r.client.List(
 		ctx,
@@ -79,9 +67,9 @@ func (r *CodebaseBranchValidationWebhook) ValidateCreate(
 // ValidateUpdate is a webhook for validating the updating of the CodebaseBranch CR.
 func (r *CodebaseBranchValidationWebhook) ValidateUpdate(
 	ctx context.Context,
-	oldObj, newObj runtime.Object,
+	oldCodebaseBranch, updatedCodebaseBranch *v1.CodebaseBranch,
 ) (warnings admission.Warnings, err error) {
-	if err = checkResourceProtectionFromModificationOnUpdate(oldObj, newObj); err != nil {
+	if err = checkResourceProtectionFromModificationOnUpdate(oldCodebaseBranch, updatedCodebaseBranch); err != nil {
 		return nil, err
 	}
 
@@ -91,17 +79,10 @@ func (r *CodebaseBranchValidationWebhook) ValidateUpdate(
 // ValidateDelete is a webhook for validating the deleting of the CodebaseBranch CR.
 func (r *CodebaseBranchValidationWebhook) ValidateDelete(
 	ctx context.Context,
-	obj runtime.Object,
+	deletedCodebaseBranch *v1.CodebaseBranch,
 ) (warnings admission.Warnings, err error) {
-	if err = checkResourceProtectionFromModificationOnDelete(obj); err != nil {
+	if err = checkResourceProtectionFromModificationOnDelete(deletedCodebaseBranch); err != nil {
 		return nil, err
-	}
-
-	deletedCodebaseBranch, ok := obj.(*v1.CodebaseBranch)
-	if !ok {
-		r.log.Info("The wrong object given, skipping validation")
-
-		return nil, nil
 	}
 
 	// When the owning Codebase is gone or terminating, the branch is being removed as part

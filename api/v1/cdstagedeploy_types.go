@@ -114,5 +114,5 @@ type CDStageDeployList struct {
 }
 
 func init() {
-	SchemeBuilder.Register(&CDStageDeploy{}, &CDStageDeployList{})
+	SchemeBuilder.Register(addKnownTypes(&CDStageDeploy{}, &CDStageDeployList{}))
 }
