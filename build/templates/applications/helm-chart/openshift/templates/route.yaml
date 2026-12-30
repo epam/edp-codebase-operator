@@ -1,12 +1,8 @@
 {{- if .Values.ingress.enabled -}}
 {{- $fullName := include "REPLACE_IT.fullname" . -}}
 {{- $svcPort := .Values.service.port -}}
-{{- $ingressApiIsStable := eq (include "REPLACE_IT.ingress.isStable" .) "true" -}}
-{{- $ingressSupportsIngressClassName := eq (include "REPLACE_IT.ingress.supportsIngressClassName" .) "true" -}}
-{{- $ingressSupportsPathType := eq (include "REPLACE_IT.ingress.supportsPathType" .) "true" -}}
-{{- $ingressPathType := .Values.ingress.pathType -}}
 kind: Ingress
-apiVersion: {{ include "REPLACE_IT.ingress.apiVersion" . }}
+apiVersion: networking.k8s.io/v1
 metadata:
   name: {{ $fullName }}
   labels:
@@ -16,8 +12,8 @@ metadata:
     {{- toYaml . | nindent 4 }}
   {{- end }}
 spec:
-  {{- if and $ingressSupportsIngressClassName .Values.ingress.ingressClassName }}
-  ingressClassName: {{ .Values.ingress.ingressClassName }}
+  {{- with .Values.ingress.ingressClassName }}
+  ingressClassName: {{ . }}
   {{- end }}
   {{- if .Values.ingress.tls }}
   tls:
@@ -39,17 +35,10 @@ spec:
       http:
         paths:
           - path: {{ .Values.ingress.path }}
-            {{- if $ingressSupportsPathType }}
-            pathType: {{ $ingressPathType }}
-            {{- end }}
+            pathType: {{ .Values.ingress.pathType }}
             backend:
-              {{- if $ingressApiIsStable }}
               service:
                 name: {{ $fullName }}
                 port: 
                   number: {{ $svcPort }}
-              {{- else }}
-              serviceName: {{ $fullName }}
-              servicePort: {{ $svcPort }}
-              {{- end }}
   {{- end }}
