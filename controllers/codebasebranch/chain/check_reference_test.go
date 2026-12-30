@@ -340,7 +340,7 @@ func TestCheckReferenceExists_ServeRequest_SecretRef(t *testing.T) {
 				URL:              "https://gitlab.example.com",
 				NameSshKeySecret: "secret",
 			},
-			wantErr: "GitServer gitserver has no secretRef: set spec.secretRef.name, see the GitServer status",
+			wantErr: "GitServer gitserver has no secretRef: set spec.secretRef.name",
 		},
 		{
 			name: "refused url: no Git operation",

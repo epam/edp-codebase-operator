@@ -464,7 +464,7 @@ func TestChecker_RefusedGitServer(t *testing.T) {
 				spec.SecretRef = nil
 				spec.NameSshKeySecret = "gitlab-secret"
 			},
-			wantLog: "GitServer gitlab has no secretRef: set spec.secretRef.name, see the GitServer status",
+			wantLog: "GitServer gitlab has no secretRef: set spec.secretRef.name",
 		},
 	}
 

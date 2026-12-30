@@ -335,80 +335,15 @@ func TestReconcileGitServer_Reconcile_RequiredSecretKeys(t *testing.T) {
 func TestReconcileGitServer_Reconcile_NoSecretRef(t *testing.T) {
 	t.Parallel()
 
-	const (
-		noSecretRef = "GitServer has no secretRef. "
-		github      = "GitServer has no secretRef: GitHub requires a GitHub App. "
-		gerrit      = "GitServer has no secretRef: HTTPS is required for Gerrit. "
-		action      = "Set spec.secretRef.name to the name of the GitServer secret.\n"
-		command     = "Run:\n" +
-			`kubectl patch gitserver git-server -n namespace --type merge -p '{"spec":{"secretRef":{"name":"git-secret"}}}'` +
-			"\n"
-		keys          = "The secret must have the keys token, username and secretString. "
-		githubKeys    = "The secret must come from a GitHub App and have the keys token, username and secretString. "
-		bitbucketKeys = keys + "The key token must have the raw API token. "
-		guide         = "See https://docs.kuberocketci.io/docs/operator-guide/upgrade/upgrade-krci-3.18"
-	)
+	const wantError = "GitServer git-server has no secretRef: set spec.secretRef.name"
 
-	tests := []struct {
-		name       string
-		provider   string
-		secretName string
-		wantError  string
-	}{
-		{
-			name:       "github: legacy",
-			provider:   codebaseApi.GitProviderGithub,
-			secretName: "git-secret",
-			wantError:  github + command + githubKeys + guide,
-		},
-		{
-			name:       "gerrit: legacy",
-			provider:   codebaseApi.GitProviderGerrit,
-			secretName: "git-secret",
-			wantError:  gerrit + command + keys + guide,
-		},
-		{
-			name:       "gitlab: legacy",
-			provider:   codebaseApi.GitProviderGitlab,
-			secretName: "git-secret",
-			wantError:  noSecretRef + command + keys + guide,
-		},
-		{
-			name:       "bitbucket: legacy",
-			provider:   codebaseApi.GitProviderBitbucket,
-			secretName: "git-secret",
-			wantError:  noSecretRef + command + bitbucketKeys + guide,
-		},
-		{
-			name:       "legacy with a secret name that is not safe in a shell command",
-			provider:   codebaseApi.GitProviderGitlab,
-			secretName: `x'; kubectl delete ns default; '`,
-			wantError:  noSecretRef + action + keys + guide,
-		},
-		{
-			name:      "github: no secret name",
-			provider:  codebaseApi.GitProviderGithub,
-			wantError: github + action + githubKeys + guide,
-		},
-		{
-			name:      "gerrit: no secret name",
-			provider:  codebaseApi.GitProviderGerrit,
-			wantError: gerrit + action + keys + guide,
-		},
-		{
-			name:      "gitlab: no secret name",
-			provider:  codebaseApi.GitProviderGitlab,
-			wantError: noSecretRef + action + keys + guide,
-		},
-		{
-			name:      "bitbucket: no secret name",
-			provider:  codebaseApi.GitProviderBitbucket,
-			wantError: noSecretRef + action + bitbucketKeys + guide,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	for _, provider := range []string{
+		codebaseApi.GitProviderGithub,
+		codebaseApi.GitProviderGitlab,
+		codebaseApi.GitProviderGerrit,
+		codebaseApi.GitProviderBitbucket,
+	} {
+		t.Run(provider, func(t *testing.T) {
 			t.Parallel()
 
 			var requests atomic.Int32
@@ -418,8 +353,7 @@ func TestReconcileGitServer_Reconcile_NoSecretRef(t *testing.T) {
 				answerProviderCall(w, r)
 			})
 
-			gs := legacyGitServer(tt.provider)
-			gs.Spec.NameSshKeySecret = tt.secretName
+			gs := legacyGitServer(provider)
 			gs.Status.Connected = true
 
 			// The secret has no required key: a key check gives another error.
@@ -427,7 +361,7 @@ func TestReconcileGitServer_Reconcile_NoSecretRef(t *testing.T) {
 
 			assert.Equal(t, "failed", got.Status.Status)
 			assert.False(t, got.Status.Connected)
-			assert.Equal(t, tt.wantError, got.Status.Error)
+			assert.Equal(t, wantError, got.Status.Error)
 			assert.Equal(t, defaultRequeueTime, result.RequeueAfter)
 			assert.Zero(t, requests.Load())
 		})

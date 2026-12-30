@@ -68,7 +68,8 @@ type GitServerSpec struct {
 	// Git operations use HTTPS only.
 	// A GitServer needs secretRef: without it, its status has an error that gives the correction.
 	// Required keys:
-	//   - token: Git provider access token, used as the HTTPS Git password and the API token
+	//   - token: Git provider access token, used as the HTTPS Git password and the API token.
+	//     GitHub: a GitHub App installation token. Gerrit: the HTTP credential of the user. Bitbucket: the raw API token.
 	//   - username: Git user for HTTPS
 	//   - secretString: Webhook secret for validating webhook requests
 	// +optional
@@ -207,7 +208,7 @@ func isURLPort(u *url.URL) bool {
 
 func (in *GitServer) GetSecretName() (string, error) {
 	if in.Spec.SecretRef == nil || in.Spec.SecretRef.Name == "" {
-		return "", fmt.Errorf("GitServer %s has no secretRef: set spec.secretRef.name, see the GitServer status", in.Name)
+		return "", fmt.Errorf("GitServer %s has no secretRef: set spec.secretRef.name", in.Name)
 	}
 
 	return in.Spec.SecretRef.Name, nil

@@ -14,7 +14,7 @@ import (
 func TestGitServer_GetSecretName(t *testing.T) {
 	t.Parallel()
 
-	const wantErr = "GitServer gitlab has no secretRef: set spec.secretRef.name, see the GitServer status"
+	const wantErr = "GitServer gitlab has no secretRef: set spec.secretRef.name"
 
 	tests := []struct {
 		name     string

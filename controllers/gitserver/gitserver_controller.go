@@ -174,8 +174,8 @@ func (r *ReconcileGitServer) Reconcile(ctx context.Context, request reconcile.Re
 }
 
 func (r *ReconcileGitServer) checkGitServer(ctx context.Context, gitServer *codebaseApi.GitServer) error {
-	// A GitServer from a release before 3.18 has neither field: one status shows both corrections.
-	if err := errors.Join(gitServer.CheckURL(), secretRefError(gitServer)); err != nil {
+	_, secretErr := gitServer.GetSecretName()
+	if err := errors.Join(gitServer.CheckURL(), secretErr); err != nil {
 		return err
 	}
 
