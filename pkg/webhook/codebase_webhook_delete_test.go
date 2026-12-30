@@ -239,18 +239,6 @@ func TestCodebaseValidationWebhook_ValidateDelete_StatusErrorMultipleReferences(
 	assert.Equal(t, "spec.qualityGates.autotestName", status.Details.Causes[1].Field)
 }
 
-// An object of another kind cannot be checked for usage; validation is skipped rather
-// than denied, since the request is not one this webhook governs.
-func TestCodebaseValidationWebhook_ValidateDelete_WrongObjectType(t *testing.T) {
-	w := NewCodebaseValidationWebhook(codebaseDeleteClientBuilder(t).Build(), ctrl.Log)
-
-	warnings, err := w.ValidateDelete(codebaseDeleteAdmissionCtx(), &codebaseApi.CodebaseBranch{
-		ObjectMeta: metav1.ObjectMeta{Name: "app-main", Namespace: "default"},
-	})
-	require.NoError(t, err)
-	assert.Nil(t, warnings)
-}
-
 // When usage cannot be determined the deletion must be refused: treating an unverifiable
 // codebase as unused is what this webhook exists to prevent.
 func TestCodebaseValidationWebhook_ValidateDelete_UsageCheckErrorDenies(t *testing.T) {

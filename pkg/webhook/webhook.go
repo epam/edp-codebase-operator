@@ -15,13 +15,15 @@ func RegisterValidationWebHook(mgr ctrl.Manager) error {
 		return err
 	}
 
-	if err := NewCodebaseBranchValidationWebhook(mgr.GetClient(), ctrl.Log).SetupWebhookWithManager(mgr); err != nil {
+	if err := NewCodebaseBranchValidationWebhook(mgr.GetClient()).SetupWebhookWithManager(mgr); err != nil {
 		return err
 	}
 
-	return (&ProtectedLabelValidationWebhook{}).SetupWebhookWithManager(
-		mgr,
-		&codebaseApi.CodebaseImageStream{},
-		&codebaseApi.GitServer{},
-	)
+	if err := (&ProtectedLabelValidationWebhook[codebaseApi.CodebaseImageStream, *codebaseApi.CodebaseImageStream]{}).
+		SetupWebhookWithManager(mgr); err != nil {
+		return err
+	}
+
+	return (&ProtectedLabelValidationWebhook[codebaseApi.GitServer, *codebaseApi.GitServer]{}).
+		SetupWebhookWithManager(mgr)
 }

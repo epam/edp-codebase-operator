@@ -3,11 +3,12 @@ package stalecheck
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/client-go/tools/record"
+	"k8s.io/client-go/tools/events"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
@@ -18,6 +19,13 @@ const (
 	EventReasonBranchStaleResolved = "BranchStaleResolved"
 	EventReasonStaleBranchDeleted  = "StaleBranchDeleted"
 	EventReasonStaleBranchRetained = "StaleBranchRetained"
+
+	eventActionMarkStale       = "MarkStale"
+	eventActionRemoveStaleMark = "RemoveStaleMark"
+	eventActionDeleteBranch    = "DeleteBranch"
+
+	// The API server refuses an event with a longer note. The unit is bytes.
+	maxEventNoteLength = 1024
 )
 
 // Verdict is the result of checking a single CodebaseBranch against the git repository.
@@ -38,10 +46,10 @@ type StaleBranchAction interface {
 // (source of truth) and the mirrored stale label (for label-selector filtering).
 type MarkAction struct {
 	client   client.Client
-	recorder record.EventRecorder
+	recorder events.EventRecorder
 }
 
-func NewMarkAction(k8sClient client.Client, recorder record.EventRecorder) *MarkAction {
+func NewMarkAction(k8sClient client.Client, recorder events.EventRecorder) *MarkAction {
 	return &MarkAction{client: k8sClient, recorder: recorder}
 }
 
@@ -127,25 +135,39 @@ func (a *MarkAction) updateStaleLabel(ctx context.Context, branch *codebaseApi.C
 }
 
 func (a *MarkAction) emitTransitionEvent(branch *codebaseApi.CodebaseBranch, wasStale bool, verdict Verdict) {
-	if a.recorder == nil {
-		return
-	}
-
 	if !wasStale && !verdict.ExistsInGit {
 		if verdict.RetainedBy != "" {
-			a.recorder.Eventf(branch, corev1.EventTypeWarning, EventReasonStaleBranchRetained,
-				"Branch %s was not found in the git repository; it is marked as stale but retained because it is used by %s",
-				branch.Spec.BranchName, verdict.RetainedBy)
+			emitEvent(a.recorder, branch, corev1.EventTypeWarning, EventReasonStaleBranchRetained, eventActionMarkStale,
+				fmt.Sprintf("Branch %s was not found in the git repository; it is marked as stale but retained "+
+					"because it is used by %s", branch.Spec.BranchName, verdict.RetainedBy))
 
 			return
 		}
 
-		a.recorder.Eventf(branch, corev1.EventTypeWarning, EventReasonBranchStale,
-			"Branch %s was not found in the git repository and is marked as stale", branch.Spec.BranchName)
+		emitEvent(a.recorder, branch, corev1.EventTypeWarning, EventReasonBranchStale, eventActionMarkStale,
+			fmt.Sprintf("Branch %s was not found in the git repository and is marked as stale", branch.Spec.BranchName))
 	}
 
 	if wasStale && verdict.ExistsInGit {
-		a.recorder.Eventf(branch, corev1.EventTypeNormal, EventReasonBranchStaleResolved,
-			"Branch %s exists in the git repository again, stale mark removed", branch.Spec.BranchName)
+		emitEvent(a.recorder, branch, corev1.EventTypeNormal, EventReasonBranchStaleResolved, eventActionRemoveStaleMark,
+			fmt.Sprintf("Branch %s exists in the git repository again, stale mark removed", branch.Spec.BranchName))
 	}
+}
+
+func emitEvent(
+	recorder events.EventRecorder,
+	branch *codebaseApi.CodebaseBranch,
+	eventType, reason, action, note string,
+) {
+	if recorder == nil {
+		return
+	}
+
+	if len(note) > maxEventNoteLength {
+		const ellipsis = "..."
+
+		note = strings.ToValidUTF8(note[:maxEventNoteLength-len(ellipsis)], "") + ellipsis
+	}
+
+	recorder.Eventf(branch, nil, eventType, reason, action, "%s", note)
 }

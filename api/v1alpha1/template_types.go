@@ -2,6 +2,7 @@ package v1alpha1
 
 import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 )
 
 // TemplateSpec defines the desired state of Template.
@@ -102,5 +103,9 @@ type TemplateList struct {
 }
 
 func init() {
-	SchemeBuilder.Register(&Template{}, &TemplateList{})
+	SchemeBuilder.Register(func(scheme *runtime.Scheme) error {
+		scheme.AddKnownTypes(SchemeGroupVersion, &Template{}, &TemplateList{})
+
+		return nil
+	})
 }

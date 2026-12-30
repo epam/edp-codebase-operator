@@ -134,5 +134,5 @@ type CodebaseBranchList struct {
 }
 
 func init() {
-	SchemeBuilder.Register(&CodebaseBranch{}, &CodebaseBranchList{})
+	SchemeBuilder.Register(addKnownTypes(&CodebaseBranch{}, &CodebaseBranchList{}))
 }

@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/client-go/tools/record"
+	"k8s.io/client-go/tools/events"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -19,11 +19,11 @@ import (
 // Stale condition message.
 type CleanupAction struct {
 	client   client.Client
-	recorder record.EventRecorder
+	recorder events.EventRecorder
 	mark     *MarkAction
 }
 
-func NewCleanupAction(k8sClient client.Client, recorder record.EventRecorder, mark *MarkAction) *CleanupAction {
+func NewCleanupAction(k8sClient client.Client, recorder events.EventRecorder, mark *MarkAction) *CleanupAction {
 	return &CleanupAction{client: k8sClient, recorder: recorder, mark: mark}
 }
 
@@ -35,10 +35,9 @@ func (a *CleanupAction) Apply(ctx context.Context, branch *codebaseApi.CodebaseB
 		return a.mark.Apply(ctx, branch, verdict)
 	}
 
-	if a.recorder != nil {
-		a.recorder.Eventf(branch, corev1.EventTypeNormal, EventReasonStaleBranchDeleted,
-			"Branch %s was not found in the git repository and is not used by any deployment, deleting", branch.Spec.BranchName)
-	}
+	emitEvent(a.recorder, branch, corev1.EventTypeNormal, EventReasonStaleBranchDeleted, eventActionDeleteBranch,
+		fmt.Sprintf("Branch %s was not found in the git repository and is not used by any deployment, deleting",
+			branch.Spec.BranchName))
 
 	if err := a.client.Delete(ctx, branch); err != nil {
 		return fmt.Errorf("failed to delete stale CodebaseBranch %s: %w", branch.Name, err)
