@@ -67,7 +67,7 @@ func TestReconcileGitServer_Reconcile_RefusedURL(t *testing.T) {
 					got, result, logText := reconcileWithLog(t, cl, gs, transport)
 
 					wantStatus := gs.CheckURL().Error()
-					if err := secretRefError(gs); err != nil {
+					if _, err := gs.GetSecretName(); err != nil {
 						wantStatus += "\n" + err.Error()
 					}
 

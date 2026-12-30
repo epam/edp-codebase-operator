@@ -172,7 +172,7 @@ func TestCodebaseChain_RefusedGitServer(t *testing.T) {
 		{
 			name:      "legacy",
 			gitServer: legacyGitLabServer(),
-			wantErr:   "GitServer gitlab has no secretRef: set spec.secretRef.name, see the GitServer status",
+			wantErr:   "GitServer gitlab has no secretRef: set spec.secretRef.name",
 		},
 		{
 			name:      "no url",

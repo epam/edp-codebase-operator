@@ -169,7 +169,7 @@ func TestAccess_SecretNotFound(t *testing.T) {
 func TestAccess_RefusedGitServer(t *testing.T) {
 	t.Parallel()
 
-	const noSecretRef = "GitServer git-server has no secretRef: set spec.secretRef.name, see the GitServer status"
+	const noSecretRef = "GitServer git-server has no secretRef: set spec.secretRef.name"
 
 	withURL := func(provider, serverURL string) *codebaseApi.GitServer {
 		gitServer := httpsGitServer(provider)

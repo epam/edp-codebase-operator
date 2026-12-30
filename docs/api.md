@@ -1369,7 +1369,8 @@ GitServerSpec defines the desired state of GitServer.
 Git operations use HTTPS only.
 A GitServer needs secretRef: without it, its status has an error that gives the correction.
 Required keys:
-  - token: Git provider access token, used as the HTTPS Git password and the API token
+  - token: Git provider access token, used as the HTTPS Git password and the API token.
+    GitHub: a GitHub App installation token. Gerrit: the HTTP credential of the user. Bitbucket: the raw API token.
   - username: Git user for HTTPS
   - secretString: Webhook secret for validating webhook requests<br/>
         </td>
@@ -1435,7 +1436,8 @@ SecretRef references the GitServer secret in the namespace of the GitServer.
 Git operations use HTTPS only.
 A GitServer needs secretRef: without it, its status has an error that gives the correction.
 Required keys:
-  - token: Git provider access token, used as the HTTPS Git password and the API token
+  - token: Git provider access token, used as the HTTPS Git password and the API token.
+    GitHub: a GitHub App installation token. Gerrit: the HTTP credential of the user. Bitbucket: the raw API token.
   - username: Git user for HTTPS
   - secretString: Webhook secret for validating webhook requests
 

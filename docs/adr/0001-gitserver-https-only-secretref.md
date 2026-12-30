@@ -1,6 +1,6 @@
 # GitServer is HTTPS-only; `secretRef` names its secret
 
-A GitServer declares no auth or protocol field. Every Git operation in every component uses HTTPS: a GitHub App for GitHub, a token for Gerrit, GitLab and Bitbucket. `secretRef` is the only field that names the secret. The three SSH fields `nameSshKeySecret`, `gitUser` and `sshPort` stay in the 3.18 schema with no reader, except one: the status error takes the secret name for its patch command from `nameSshKeySecret`. A GitServer without `secretRef` fails with an error in its status that gives the correction. `connected` is the result of one authenticated API call. Consumers that build URLs (edp-cd-pipeline-operator, edp-tekton, portal) build HTTPS URLs only.
+A GitServer declares no auth or protocol field. Every Git operation in every component uses HTTPS: a GitHub App for GitHub, a token for Gerrit, GitLab and Bitbucket. `secretRef` is the only field that names the secret. The three SSH fields `nameSshKeySecret`, `gitUser` and `sshPort` stay in the 3.18 schema with no reader. A GitServer without `url` or `secretRef` fails with an error in its status that gives the correction. `connected` is the result of one authenticated API call. Consumers that build URLs (edp-cd-pipeline-operator, edp-tekton, portal) build HTTPS URLs only.
 
 ## Considered options
 
