@@ -36,7 +36,7 @@ A Helm chart for Kubernetes
 | ingress.dnsWildcard | string | `"{{.DnsWildcard}}"` |  |
 | ingress.enabled | bool | `false` |  |
 | ingress.path | string | `"/"` |  |
-| ingress.pathType | string | `"Prefix"` | pathType is only for k8s >= 1.1= |
+| ingress.pathType | string | `"Prefix"` | Prefix, Exact or ImplementationSpecific |
 | ingress.tls | list | `[]` |  |
 | livenessProbe.tcpSocket.port | string | `"http"` |  |
 | nameOverride | string | `""` |  |
