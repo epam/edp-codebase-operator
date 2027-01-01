@@ -63,7 +63,7 @@ The one Secret a GitServer authenticates with. It holds `token` (the raw credent
 _Avoid_: credentials secret
 
 **Legacy GitServer**:
-A GitServer without `url` or `secretRef`, from a release before 3.18; it does not work, and its status has the correction.
+A GitServer from a release before 3.18, without `url` and `secretRef`. It does not work, and its status has the correction.
 _Avoid_: old GitServer
 
 **Webhook**:

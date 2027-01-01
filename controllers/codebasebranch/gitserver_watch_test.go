@@ -55,9 +55,9 @@ func TestReconcileCodebaseBranch_GitServerChangeStartsReconcile(t *testing.T) {
 		return &codebaseApi.GitServer{
 			ObjectMeta: metaV1.ObjectMeta{Name: name, Namespace: namespace},
 			Spec: codebaseApi.GitServerSpec{
-				GitProvider:      codebaseApi.GitProviderGitlab,
-				URL:              "https://gitlab.example.com",
-				NameSshKeySecret: "gitlab-secret",
+				GitProvider: codebaseApi.GitProviderGitlab,
+				URL:         "https://gitlab.example.com",
+				SecretRef:   &codebaseApi.GitServerSecretRef{Name: "gitlab-secret"},
 			},
 		}
 	}
@@ -123,22 +123,22 @@ func TestReconcileCodebaseBranch_GitServerChangeStartsReconcile(t *testing.T) {
 		testutils.WaitForCache(t, cl, cached, branch)
 	}
 
-	legacy := newGitServer("legacy")
-	require.NoError(t, cl.Create(ctx, legacy))
+	gitServer := newGitServer("gitlab")
+	require.NoError(t, cl.Create(ctx, gitServer))
 
-	onLegacy := createBranch("on-legacy", legacy.Name)
+	onGitServer := createBranch("on-gitlab", gitServer.Name)
 	onAbsent := createBranch("on-absent", "absent")
 
 	cached := start()
 
-	eventuallyFinished(onLegacy)
+	eventuallyFinished(onGitServer)
 	eventuallyFinished(onAbsent)
 
-	setFailed(cached, onLegacy)
+	setFailed(cached, onGitServer)
 
-	patch := client.RawPatch(types.MergePatchType, []byte(`{"spec":{"secretRef":{"name":"gitlab-secret"}}}`))
-	require.NoError(t, cl.Patch(ctx, legacy, patch))
-	eventuallyFinished(onLegacy)
+	patch := client.RawPatch(types.MergePatchType, []byte(`{"spec":{"url":"https://gitlab.example.com:8443"}}`))
+	require.NoError(t, cl.Patch(ctx, gitServer, patch))
+	eventuallyFinished(onGitServer)
 
 	setFailed(cached, onAbsent)
 	require.NoError(t, cl.Create(ctx, newGitServer("absent")))
