@@ -525,11 +525,10 @@ func TestPutBranchInGit_GitServer(t *testing.T) {
 			},
 		},
 		{
-			name: "legacy GitServer: no Git operation",
+			name: "no secretRef: no Git operation",
 			spec: codebaseApi.GitServerSpec{
-				GitProvider:      codebaseApi.GitProviderGitlab,
-				URL:              "https://gitlab.example.com",
-				NameSshKeySecret: "secret",
+				GitProvider: codebaseApi.GitProviderGitlab,
+				URL:         "https://gitlab.example.com",
 			},
 			wantErr: "GitServer gitserver has no secretRef: set spec.secretRef.name",
 		},

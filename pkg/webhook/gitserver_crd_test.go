@@ -27,76 +27,92 @@ func newGitServer(spec map[string]any) *unstructured.Unstructured {
 	return gitServer
 }
 
+func validSpec() map[string]any {
+	return map[string]any{
+		"url": "https://git.example.com", "secretRef": map[string]any{"name": "git-secret"},
+	}
+}
+
+func legacySpec() map[string]any {
+	return map[string]any{
+		"gitProvider": "gitlab", "gitHost": "git.example.com", "httpsPort": int64(8443),
+		"nameSshKeySecret": "git-secret", "gitUser": "legacy-user", "sshPort": int64(22),
+	}
+}
+
 var _ = Describe("GitServer CRD", func() {
 	DescribeTable("accepts a GitServer",
-		func(spec map[string]any) {
+		func(gitProvider string) {
+			spec := validSpec()
+			if gitProvider != "" {
+				spec["gitProvider"] = gitProvider
+			}
+
 			gitServer := newGitServer(spec)
 
 			Expect(k8sClient.Create(ctx, gitServer)).To(Succeed())
 			Expect(k8sClient.Delete(ctx, gitServer)).To(Succeed())
 		},
-		Entry("url, secretRef and no old field", map[string]any{
-			"url": "https://git.example.com", "secretRef": map[string]any{"name": "git-secret"},
-		}),
-		Entry("the old fields, as the chart of 3.17 writes them", map[string]any{
-			"gitHost": "git.example.com", "httpsPort": int64(443),
-			"nameSshKeySecret": "git-secret", "gitUser": "git", "sshPort": int64(22),
-		}),
-		Entry("nameSshKeySecret without the other old fields", map[string]any{
-			"nameSshKeySecret": "git-secret",
-		}),
-		Entry("old fields with empty values", map[string]any{
-			"nameSshKeySecret": "", "gitUser": "", "sshPort": int64(0), "gitHost": "", "httpsPort": int64(0),
-		}),
-		Entry("secretRef with gitlab", map[string]any{
-			"secretRef": map[string]any{"name": "git-secret"}, "gitProvider": "gitlab",
-		}),
-		Entry("secretRef with gerrit", map[string]any{
-			"secretRef": map[string]any{"name": "git-secret"}, "gitProvider": "gerrit",
-		}),
-		Entry("both secret fields", map[string]any{
-			"secretRef": map[string]any{"name": "git-secret"}, "nameSshKeySecret": "git-secret",
-		}),
-		Entry("neither secret field", map[string]any{}),
+		Entry("without gitProvider", ""),
+		Entry("gitlab", "gitlab"),
+		Entry("gerrit", "gerrit"),
 	)
 
-	It("adds no old field to a new GitServer", func() {
-		raw := newGitServer(map[string]any{
-			"url": "https://git.example.com", "secretRef": map[string]any{"name": "git-secret"},
-		})
-		Expect(k8sClient.Create(ctx, raw)).To(Succeed())
-		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, raw)).To(Succeed()) })
+	DescribeTable("refuses a GitServer without url or secretRef",
+		func(spec map[string]any, missing ...string) {
+			err := k8sClient.Create(ctx, newGitServer(spec))
 
-		typed := &codebaseApi.GitServer{
-			ObjectMeta: metav1.ObjectMeta{GenerateName: "git-server-", Namespace: "default"},
-			Spec: codebaseApi.GitServerSpec{
-				URL:       "https://git.example.com",
-				SecretRef: &codebaseApi.GitServerSecretRef{Name: "git-secret"},
-			},
-		}
-		Expect(k8sClient.Create(ctx, typed)).To(Succeed())
-		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, typed)).To(Succeed()) })
+			Expect(apierrors.IsInvalid(err)).To(BeTrue(), "got: %v", err)
 
-		for _, name := range []string{raw.GetName(), typed.Name} {
-			got := &unstructured.Unstructured{}
-			got.SetGroupVersionKind(codebaseApi.GroupVersion.WithKind("GitServer"))
-			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: "default", Name: name}, got)).To(Succeed())
+			for _, field := range missing {
+				Expect(err).To(MatchError(ContainSubstring("spec." + field + ": Required value")))
+			}
+		},
+		Entry("url only", map[string]any{"url": "https://git.example.com"}, "secretRef"),
+		Entry("secretRef only", map[string]any{"secretRef": map[string]any{"name": "git-secret"}}, "url"),
+		Entry("the spec of the 3.17 chart", legacySpec(), "url", "secretRef"),
+	)
 
-			Expect(got.Object["spec"]).To(And(
-				HaveKeyWithValue("url", "https://git.example.com"),
-				HaveKey("secretRef"),
-				Not(HaveKey("gitHost")),
-				Not(HaveKey("httpsPort")),
-				Not(HaveKey("gitUser")),
-				Not(HaveKey("sshPort")),
-				Not(HaveKey("nameSshKeySecret")),
-			))
-		}
+	It("refuses a GitServer without spec", func() {
+		noSpec := newGitServer(nil)
+		unstructured.RemoveNestedField(noSpec.Object, "spec")
+
+		err := k8sClient.Create(ctx, noSpec)
+
+		Expect(apierrors.IsInvalid(err)).To(BeTrue(), "got: %v", err)
+		Expect(err).To(MatchError(ContainSubstring("spec: Required value")))
+	})
+
+	It("does not store the fields of 3.17", func() {
+		spec := legacySpec()
+		spec["url"] = "https://git.example.com:8443"
+		spec["secretRef"] = map[string]any{"name": "git-secret"}
+		gitServer := newGitServer(spec)
+
+		strict := client.WithFieldValidation(k8sClient, metav1.FieldValidationStrict)
+		err := strict.Create(ctx, gitServer.DeepCopy())
+		Expect(apierrors.IsBadRequest(err)).To(BeTrue(), "got: %v", err)
+		Expect(err).To(MatchError(ContainSubstring(`strict decoding error: unknown field "spec.gitHost", ` +
+			`unknown field "spec.gitUser", unknown field "spec.httpsPort", ` +
+			`unknown field "spec.nameSshKeySecret", unknown field "spec.sshPort"`)))
+
+		Expect(k8sClient.Create(ctx, gitServer)).To(Succeed())
+		DeferCleanup(func() { Expect(k8sClient.Delete(ctx, gitServer)).To(Succeed()) })
+
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(gitServer), gitServer)).To(Succeed())
+		Expect(gitServer.Object["spec"]).To(Equal(map[string]any{
+			"gitProvider": "gitlab",
+			"url":         "https://git.example.com:8443",
+			"secretRef":   map[string]any{"name": "git-secret"},
+		}))
 	})
 
 	DescribeTable("rejects a GitServer with an empty secret name",
 		func(secretRef map[string]any) {
-			err := k8sClient.Create(ctx, newGitServer(map[string]any{"secretRef": secretRef}))
+			spec := validSpec()
+			spec["secretRef"] = secretRef
+
+			err := k8sClient.Create(ctx, newGitServer(spec))
 
 			Expect(apierrors.IsInvalid(err)).To(BeTrue(), "got: %v", err)
 			Expect(err).To(MatchError(ContainSubstring("spec.secretRef.name")))
@@ -107,7 +123,9 @@ var _ = Describe("GitServer CRD", func() {
 
 	DescribeTable("agrees with GitServer.CheckURL",
 		func(serverURL, gitProvider string, refused bool) {
-			spec := map[string]any{"url": serverURL}
+			spec := validSpec()
+			spec["url"] = serverURL
+
 			if gitProvider != "" {
 				spec["gitProvider"] = gitProvider
 			}
@@ -144,9 +162,10 @@ var _ = Describe("GitServer CRD", func() {
 	)
 
 	It("refuses a url above the length limit", func() {
-		serverURL := "https://" + strings.Repeat("a", 512)
+		spec := validSpec()
+		spec["url"] = "https://" + strings.Repeat("a", 512)
 
-		Expect(k8sClient.Create(ctx, newGitServer(map[string]any{"url": serverURL}), client.DryRunAll)).
+		Expect(k8sClient.Create(ctx, newGitServer(spec), client.DryRunAll)).
 			To(MatchError(ContainSubstring("spec.url: Too long: may not be more than 512")))
 	})
 })

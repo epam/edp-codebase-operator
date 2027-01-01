@@ -43,8 +43,8 @@ func TestReconcileGitServer_Reconcile_RefusedURL(t *testing.T) {
 			codebaseApi.GitProviderBitbucket,
 		} {
 			for form, gs := range map[string]*codebaseApi.GitServer{
-				"secretRef": secretRefGitServer(provider),
-				"legacy":    legacyGitServer(provider),
+				"secretRef":    secretRefGitServer(provider),
+				"no secretRef": noSecretRefGitServer(provider),
 			} {
 				t.Run(name+": "+provider+", "+form, func(t *testing.T) {
 					t.Parallel()

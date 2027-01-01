@@ -20,5 +20,5 @@ A GitServer secret has one format for GitHub, GitLab, Bitbucket and Gerrit: `tok
 - The portal generates `secretString` on create and keeps it on edit.
 - A GitHub install without a secret store has two writers: the user creates the secret with `username` and `secretString`, and an ExternalSecret with `creationPolicy: Merge` adds `token`.
 - The operator writes nothing to the secret, also no owner reference. A delete of the GitServer keeps a secret that has no owner reference.
-- The operator does not remove an owner reference that exists, also not after a switch from `nameSshKeySecret` to `secretRef` with the same secret. A delete of the GitServer then deletes the secret. Remove the owner reference by hand to keep the secret.
+- The operator does not remove an owner reference that exists. A delete of the GitServer then deletes the secret. Remove the owner reference by hand to keep the secret.
 - A consumer reads `token` for each Git or API operation, from a mounted file or the Kubernetes API, and holds it no longer than 60 seconds before use. The `refreshInterval` of an ExternalSecret that mints an installation token is at most 30 minutes.

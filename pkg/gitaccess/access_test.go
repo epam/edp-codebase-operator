@@ -72,16 +72,6 @@ func httpsGitServer(provider string) *codebaseApi.GitServer {
 	}
 }
 
-func legacyGitServer(provider string) *codebaseApi.GitServer {
-	gitServer := httpsGitServer(provider)
-	gitServer.Spec.SecretRef = nil
-	gitServer.Spec.NameSshKeySecret = secretName
-	gitServer.Spec.GitUser = "git"
-	gitServer.Spec.SshPort = 22
-
-	return gitServer
-}
-
 func TestAccess_SecretRef(t *testing.T) {
 	t.Parallel()
 
@@ -95,12 +85,8 @@ func TestAccess_SecretRef(t *testing.T) {
 		ListRemoteBranches(context.Background(), "https://git.example.com/group/app.git").
 		Return([]string{"main"}, nil)
 
-	gitServer := httpsGitServer(codebaseApi.GitProviderGitlab)
-	gitServer.Spec.NameSshKeySecret = "absent-secret"
-	gitServer.Spec.GitUser = "other-user"
-	gitServer.Spec.SshPort = 1
-
-	access := gitaccess.NewResolver(newClient(t, secret), factory.new).Resolve(gitServer)
+	access := gitaccess.NewResolver(newClient(t, secret), factory.new).
+		Resolve(httpsGitServer(codebaseApi.GitProviderGitlab))
 
 	assert.Equal(t, secretName, access.SecretName())
 
@@ -178,8 +164,11 @@ func TestAccess_RefusedGitServer(t *testing.T) {
 		return gitServer
 	}
 
-	noSecretName := legacyGitServer(codebaseApi.GitProviderGerrit)
-	noSecretName.Spec.NameSshKeySecret = ""
+	noSecret := httpsGitServer(codebaseApi.GitProviderGitlab)
+	noSecret.Spec.SecretRef = nil
+
+	noSecretName := httpsGitServer(codebaseApi.GitProviderGerrit)
+	noSecretName.Spec.SecretRef.Name = ""
 
 	tests := []struct {
 		name      string
@@ -199,8 +188,8 @@ func TestAccess_RefusedGitServer(t *testing.T) {
 			gitServer: withURL(codebaseApi.GitProviderGithub, ""),
 		},
 		{
-			name:      "legacy GitServer",
-			gitServer: legacyGitServer(codebaseApi.GitProviderGitlab),
+			name:      "no secretRef",
+			gitServer: noSecret,
 			wantErr:   noSecretRef,
 		},
 		{

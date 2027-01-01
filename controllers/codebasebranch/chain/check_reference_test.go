@@ -334,11 +334,10 @@ func TestCheckReferenceExists_ServeRequest_SecretRef(t *testing.T) {
 			wantConfigs: []gitproviderv2.Config{{Token: "tkn", Username: "bot"}},
 		},
 		{
-			name: "legacy GitServer: no Git operation",
+			name: "no secretRef: no Git operation",
 			spec: codebaseApi.GitServerSpec{
-				GitProvider:      codebaseApi.GitProviderGitlab,
-				URL:              "https://gitlab.example.com",
-				NameSshKeySecret: "secret",
+				GitProvider: codebaseApi.GitProviderGitlab,
+				URL:         "https://gitlab.example.com",
 			},
 			wantErr: "GitServer gitserver has no secretRef: set spec.secretRef.name",
 		},

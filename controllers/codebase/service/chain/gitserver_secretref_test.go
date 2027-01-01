@@ -55,16 +55,6 @@ func secretRefGitLabServer() *codebaseApi.GitServer {
 	}
 }
 
-func legacyGitLabServer() *codebaseApi.GitServer {
-	gitServer := secretRefGitLabServer()
-	gitServer.Spec.SecretRef = nil
-	gitServer.Spec.NameSshKeySecret = "gitlab-secret"
-	gitServer.Spec.GitUser = "git"
-	gitServer.Spec.SshPort = 22
-
-	return gitServer
-}
-
 func modeTestScheme(t *testing.T) *runtime.Scheme {
 	t.Helper()
 
@@ -161,6 +151,9 @@ func TestPutProject_ServeRequest_SecretRef(t *testing.T) {
 }
 
 func TestCodebaseChain_RefusedGitServer(t *testing.T) {
+	noSecretRef := secretRefGitLabServer()
+	noSecretRef.Spec.SecretRef = nil
+
 	noURL := secretRefGitLabServer()
 	noURL.Spec.URL = ""
 
@@ -170,8 +163,8 @@ func TestCodebaseChain_RefusedGitServer(t *testing.T) {
 		wantErr   string
 	}{
 		{
-			name:      "legacy",
-			gitServer: legacyGitLabServer(),
+			name:      "no secretRef",
+			gitServer: noSecretRef,
 			wantErr:   "GitServer gitlab has no secretRef: set spec.secretRef.name",
 		},
 		{

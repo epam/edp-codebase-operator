@@ -265,12 +265,9 @@ func secretRefGitServer(provider string) *codebaseApi.GitServer {
 	}
 }
 
-func legacyGitServer(provider string) *codebaseApi.GitServer {
+func noSecretRefGitServer(provider string) *codebaseApi.GitServer {
 	gs := secretRefGitServer(provider)
 	gs.Spec.SecretRef = nil
-	gs.Spec.NameSshKeySecret = "git-secret"
-	gs.Spec.GitUser = "git"
-	gs.Spec.SshPort = 22
 
 	return gs
 }
@@ -353,7 +350,7 @@ func TestReconcileGitServer_Reconcile_NoSecretRef(t *testing.T) {
 				answerProviderCall(w, r)
 			})
 
-			gs := legacyGitServer(provider)
+			gs := noSecretRefGitServer(provider)
 			gs.Status.Connected = true
 
 			// The secret has no required key: a key check gives another error.
@@ -364,32 +361,6 @@ func TestReconcileGitServer_Reconcile_NoSecretRef(t *testing.T) {
 			assert.Equal(t, wantError, got.Status.Error)
 			assert.Equal(t, defaultRequeueTime, result.RequeueAfter)
 			assert.Zero(t, requests.Load())
-		})
-	}
-}
-
-func TestReconcileGitServer_Reconcile_OldFieldsHaveNoEffect(t *testing.T) {
-	t.Parallel()
-
-	for _, provider := range []string{
-		codebaseApi.GitProviderGithub,
-		codebaseApi.GitProviderGitlab,
-		codebaseApi.GitProviderGerrit,
-		codebaseApi.GitProviderBitbucket,
-	} {
-		t.Run(provider, func(t *testing.T) {
-			t.Parallel()
-
-			gs := secretRefGitServer(provider)
-			gs.Spec.NameSshKeySecret = "absent-secret"
-			gs.Spec.GitUser = "other-user"
-			gs.Spec.SshPort = 1
-			secret := gitSecret(map[string]string{"token": "t", "username": "u", "secretString": "s"})
-
-			got := reconcileGitServer(t, newGitServerClient(t, gs, secret), gs)
-
-			assert.Empty(t, got.Status.Error)
-			assert.True(t, got.Status.Connected)
 		})
 	}
 }
@@ -453,30 +424,25 @@ func TestReconcileGitServer_Reconcile_DoesNotWriteSecret(t *testing.T) {
 		codebaseApi.GitProviderGerrit,
 		codebaseApi.GitProviderBitbucket,
 	} {
-		for form, gs := range map[string]*codebaseApi.GitServer{
-			"secretRef": secretRefGitServer(provider),
-			"legacy":    legacyGitServer(provider),
-		} {
-			for owner, references := range owners {
-				t.Run(provider+": "+form+", "+owner, func(t *testing.T) {
-					t.Parallel()
+		for owner, references := range owners {
+			t.Run(provider+": "+owner, func(t *testing.T) {
+				t.Parallel()
 
-					gs := gs.DeepCopy()
-					secret := gitSecret(map[string]string{"token": "t", "username": "u", "secretString": "s"})
-					secret.OwnerReferences = references
-					cl := newGitServerClient(t, gs, secret)
+				gs := secretRefGitServer(provider)
+				secret := gitSecret(map[string]string{"token": "t", "username": "u", "secretString": "s"})
+				secret.OwnerReferences = references
+				cl := newGitServerClient(t, gs, secret)
 
-					want := &corev1.Secret{}
-					require.NoError(t, cl.Get(context.Background(), client.ObjectKeyFromObject(secret), want))
+				want := &corev1.Secret{}
+				require.NoError(t, cl.Get(context.Background(), client.ObjectKeyFromObject(secret), want))
 
-					got := reconcileGitServer(t, cl, gs)
-					require.Equal(t, form == "secretRef", got.Status.Connected)
+				got := reconcileGitServer(t, cl, gs)
+				require.True(t, got.Status.Connected)
 
-					gotSecret := &corev1.Secret{}
-					require.NoError(t, cl.Get(context.Background(), client.ObjectKeyFromObject(secret), gotSecret))
-					assert.Equal(t, want, gotSecret)
-				})
-			}
+				gotSecret := &corev1.Secret{}
+				require.NoError(t, cl.Get(context.Background(), client.ObjectKeyFromObject(secret), gotSecret))
+				assert.Equal(t, want, gotSecret)
+			})
 		}
 	}
 }

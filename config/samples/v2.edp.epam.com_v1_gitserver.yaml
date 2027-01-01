@@ -9,4 +9,7 @@ metadata:
     app.kubernetes.io/created-by: edp-codebase-operator
   name: gitserver-sample
 spec:
-  # TODO(user): Add fields here
+  gitProvider: gitlab
+  url: https://git.example.com
+  secretRef:
+    name: ci-gitlab

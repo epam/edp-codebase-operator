@@ -28,21 +28,6 @@ func TestGitServer_GetSecretName(t *testing.T) {
 			wantName: "app-secret",
 		},
 		{
-			name: "secretRef and the old fields",
-			spec: GitServerSpec{
-				SecretRef:        &GitServerSecretRef{Name: "app-secret"},
-				NameSshKeySecret: "old-secret",
-				GitUser:          "git",
-				SshPort:          22,
-			},
-			wantName: "app-secret",
-		},
-		{
-			name:    "only the old fields",
-			spec:    GitServerSpec{NameSshKeySecret: "old-secret", GitUser: "git", SshPort: 22},
-			wantErr: wantErr,
-		},
-		{
 			name:    "no secret name",
 			wantErr: wantErr,
 		},
@@ -188,24 +173,6 @@ func TestGitServer_CheckURL_Error(t *testing.T) {
 			require.EqualError(t, gitServerWithURL(tt.provider, tt.url).CheckURL(), tt.wantErr)
 		})
 	}
-}
-
-func TestGitServer_OldAddressFieldsAreNotUsed(t *testing.T) {
-	t.Parallel()
-
-	gitServer := &GitServer{Spec: GitServerSpec{
-		GitProvider: GitProviderGitlab,
-		GitHost:     "old.example.com",
-		HttpsPort:   9443,
-	}}
-
-	require.ErrorContains(t, gitServer.CheckURL(), "set spec.url")
-
-	gitServer.Spec.URL = "https://git.example.com:8443"
-
-	got, err := gitServer.GetHTTPSURL()
-	require.NoError(t, err)
-	assert.Equal(t, "https://git.example.com:8443", got)
 }
 
 func TestGitServer_GetHTTPSRepositoryURL(t *testing.T) {

@@ -459,11 +459,8 @@ func TestChecker_RefusedGitServer(t *testing.T) {
 			change:  func(spec *codebaseApi.GitServerSpec) { spec.URL = "https://bot:s3cret@gitlab.example.com" },
 			wantLog: "spec.url must be https://host",
 		},
-		"legacy GitServer": {
-			change: func(spec *codebaseApi.GitServerSpec) {
-				spec.SecretRef = nil
-				spec.NameSshKeySecret = "gitlab-secret"
-			},
+		"no secretRef": {
+			change:  func(spec *codebaseApi.GitServerSpec) { spec.SecretRef = nil },
 			wantLog: "GitServer gitlab has no secretRef: set spec.secretRef.name",
 		},
 	}

@@ -41,43 +41,21 @@ type GitServerSpec struct {
 	// The port is from 1 to 65535 and not 443.
 	// No credentials, path, final slash, query or fragment.
 	// With gitProvider bitbucket it is https://bitbucket.org.
-	// A GitServer needs url: without it, its status has an error that gives the correction.
 	// +kubebuilder:validation:MaxLength=512
 	// +kubebuilder:validation:XValidation:rule="self.matches('^https://([^:[]+|[[][^]]*:[^]]*[]])(:[1-9][0-9]{0,4})?$') && (self.startsWith('https://[') ? isIP(self.substring(9, self.indexOf(']'))) : isIP(self.substring(8).split(':')[0]) || (!format.dns1123Subdomain().validate(self.substring(8).split(':')[0]).hasValue() && self.substring(8).matches('[a-z]'))) && (url(self).getPort() == '' || int(url(self).getPort()) <= 65535) && !self.endsWith(':443')",message="must be https://host or https://host:port, with a host that is a DNS name in lower case with at least one letter, an IPv4 address or an IPv6 address in brackets, a port from 1 to 65535 that is not 443, and no credentials, path, final slash, query or fragment"
 	// +kubebuilder:example:=`https://git.example.com:8443`
-	// +optional
+	// +required
 	URL string `json:"url,omitempty"`
-
-	// GitHost is not used, removed in 3.19. Use url.
-	// +optional
-	GitHost string `json:"gitHost,omitempty"`
-
-	// GitUser is not used, removed in 3.19.
-	// +optional
-	GitUser string `json:"gitUser,omitempty"`
-
-	// HttpsPort is not used, removed in 3.19. Use url.
-	// +optional
-	HttpsPort int32 `json:"httpsPort,omitempty"`
-
-	// SshPort is not used, removed in 3.19.
-	// +optional
-	SshPort int32 `json:"sshPort,omitempty"`
 
 	// SecretRef references the GitServer secret in the namespace of the GitServer.
 	// Git operations use HTTPS only.
-	// A GitServer needs secretRef: without it, its status has an error that gives the correction.
 	// Required keys:
 	//   - token: Git provider access token, used as the HTTPS Git password and the API token.
 	//     GitHub: a GitHub App installation token. Gerrit: the HTTP credential of the user. Bitbucket: the raw API token.
 	//   - username: Git user for HTTPS
 	//   - secretString: Webhook secret for validating webhook requests
-	// +optional
+	// +required
 	SecretRef *GitServerSecretRef `json:"secretRef,omitempty"`
-
-	// NameSshKeySecret is not used, removed in 3.19. Use secretRef.
-	// +optional
-	NameSshKeySecret string `json:"nameSshKeySecret,omitempty"`
 
 	// GitProvider is a git provider type. It can be gerrit, gitlab, github or bitbucket. Default value is github.
 	// +kubebuilder:validation:Enum=gerrit;gitlab;github;bitbucket
@@ -146,6 +124,7 @@ type GitServer struct {
 	metaV1.TypeMeta   `json:",inline"`
 	metaV1.ObjectMeta `json:"metadata,omitempty"`
 
+	// +required
 	Spec   GitServerSpec   `json:"spec,omitempty"`
 	Status GitServerStatus `json:"status,omitempty"`
 }
